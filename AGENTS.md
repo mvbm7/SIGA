@@ -7,7 +7,7 @@ SIGA significa Sistema de Gestão Patrimonial.
 
 É um sistema de gestão patrimonial desenvolvido para uma instituição de ensino superior.
 
-O objetivo é controlar o cadastro dos bens patrimoniais, realizar auditorias, gerenciar solicitações internas e disponibilizar relatórios e análises inteligentes.
+O objetivo é controlar o cadastro dos bens patrimoniais, realizar auditorias e disponibilizar relatórios e análises inteligentes.
 
 ## 2. Papel do Codex
 
@@ -27,9 +27,8 @@ O sistema possui os seguintes módulos:
 
 1. Cadastro patrimonial.
 2. Auditoria patrimonial.
-3. Solicitações internas.
-4. Relatórios e indicadores.
-5. Análise inteligente com IA.
+3. Relatórios e indicadores.
+4. Análise inteligente com IA.
 
 ## 4. Funcionalidades fora do escopo
 
@@ -39,6 +38,7 @@ Não implementar:
 - Descarte patrimonial.
 - Movimentações patrimoniais.
 - QR Code patrimonial.
+- Solicitações internas de inclusão ou correção cadastral, módulo descontinuado.
 
 Não criar essas funcionalidades por iniciativa própria.
 

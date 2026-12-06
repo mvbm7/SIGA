@@ -64,14 +64,12 @@ small, .muted { color: var(--muted); }
 .brand strong { color: var(--ink); display: block; font-size: 21px; line-height: 1.1; font-weight: 700; letter-spacing: -.04em; }
 .account small { display: block; white-space: nowrap; font-size: 11px; }
 .sidebar nav { display: flex; flex-direction: column; gap: 4px; }
-.sidebar nav a, .future-link { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: var(--small-radius); color: var(--muted); }
+.sidebar nav a { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: var(--small-radius); color: var(--muted); }
 .sidebar nav a:hover, .sidebar nav a.active { background: var(--subtle); color: var(--brand); font-weight: 600; }
 .sidebar nav svg { flex: none; }
-.nav-caption { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; padding: 24px 12px 4px; }
-.future-link { font-size: 12px; }
 .sidebar-footer { margin-top: auto; padding: 20px 8px 0; }
 .compact .sidebar-brand { flex-direction: column; gap: 12px; }
-.compact .sidebar nav span, .compact .brand-label, .compact .nav-caption, .compact .sidebar-footer { display: none; }
+.compact .sidebar nav span, .compact .brand-label, .compact .sidebar-footer { display: none; }
 .topbar { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px var(--page-padding); background: var(--panel); border-bottom: 1px solid var(--border); }
 .topbar-title { color: var(--muted); font-weight: 500; }
 .account { display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -147,7 +145,7 @@ td a { text-decoration: underline; }
   .mobile-menu, .drawer-close { display: inline-grid; }
   .collapse, .topbar-title { display: none; }
   .compact .sidebar-brand { flex-direction: row; }
-  .compact .sidebar nav span, .compact .brand-label, .compact .nav-caption, .compact .sidebar-footer { display: block; }
+  .compact .sidebar nav span, .compact .brand-label, .compact .sidebar-footer { display: block; }
   .topbar { gap: 8px; }
   .account { gap: 8px; max-width: calc(100% - 52px); }
   .icon-button, .button { min-height: 44px; }

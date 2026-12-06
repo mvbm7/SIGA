@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, Inbox, UserPlus, X } from '@lucide/vue'
+import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, UserPlus, X } from '@lucide/vue'
 import Brand from './components/Brand.vue'
 import { useSession } from './stores/session'
 import { useTheme } from './stores/theme'
@@ -51,9 +51,6 @@ function trapMenu(event: KeyboardEvent) {
   }
 }
 const error = ref('')
-const future = [
-  { icon: Inbox, label: 'Solicitações internas' },
-]
 async function logout() {
   error.value = ''
   try {
@@ -86,8 +83,6 @@ async function logout() {
         <RouterLink to="/relatorios" active-class="active" title="Relatórios e indicadores" @click="closeMenu(true)"><ChartNoAxesCombined :size="19" /><span>Relatórios e indicadores</span></RouterLink>
         <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/usuarios/novo" active-class="active" title="Cadastro de usuários" @click="closeMenu(true)"><UserPlus :size="19" /><span>Cadastro de usuários</span></RouterLink>
         <RouterLink to="/analise" active-class="active" title="Análise inteligente" @click="closeMenu(true)"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
-        <p class="nav-caption">Em desenvolvimento</p>
-        <div v-for="entry in future" :key="entry.label" class="future-link" :title="entry.label + ' — em desenvolvimento'"><component :is="entry.icon" :size="18" /><span>{{ entry.label }}</span></div>
       </nav>
       <div class="sidebar-footer"><small>v0.1.0</small></div>
     </aside>
