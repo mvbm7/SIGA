@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  zoom: 1.1;
   color-scheme: light;
   --app: #f8fafc;
   --panel: #fff;
@@ -12,6 +13,7 @@
   --brand: #1d4ed8;
   --on-brand: #f8fafc;
   --focus: #1d4ed8;
+  --hover-glow: 0 0 0 1px rgb(96 165 250 / .44), 0 0 12px rgb(59 130 246 / .18);
   --danger: #b91c1c;
   --chart-1: #1d4ed8;
   --chart-descarte: #374151;
@@ -43,6 +45,7 @@
   --brand: #60a5fa;
   --on-brand: #0f172a;
   --focus: #60a5fa;
+  --hover-glow: 0 0 0 1px rgb(147 197 253 / .55), 0 0 14px rgb(96 165 250 / .25);
   --danger: #f87171;
   --chart-1: #60a5fa;
   --chart-descarte: #64748b;
@@ -258,3 +261,23 @@ tbody tr:focus-within { background: var(--subtle); }
 .password-control .icon-button { position: absolute; inset: 0 0 0 auto; width: 44px; height: 100%; }
 .password-control .icon-button:hover { background-color: transparent; }
 .password-control input::-ms-reveal { display: none; }
+
+@media (any-hover: hover), (any-pointer: fine), (any-pointer: none) {
+  .panel:hover, .overview-link:hover, .sidebar nav a:hover, .button:hover:not(:disabled),
+  :is(input, select, textarea):hover:not(:disabled):not([type="checkbox"]) {
+    box-shadow: var(--hover-glow);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .panel, .overview-link { transition: scale .18s ease, box-shadow .18s ease; }
+    .sidebar nav a, :is(input, select, textarea):not([type="checkbox"]) {
+      transition: background-color .15s ease, border-color .15s ease, scale .18s ease, box-shadow .18s ease;
+    }
+    .button { transition: background-color .15s ease, color .15s ease, scale .18s ease, box-shadow .18s ease; }
+    .panel:hover { scale: 1.008; }
+    .overview-link:hover, .sidebar nav a:hover, .button:hover:not(:disabled),
+    :is(input, select, textarea):hover:not(:disabled):not([type="checkbox"]) {
+      scale: 1.015;
+    }
+  }
+}

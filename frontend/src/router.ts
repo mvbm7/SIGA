@@ -5,6 +5,7 @@ import Overview from './pages/Overview.vue'
 import Assets from './pages/Assets.vue'
 import AssetPage from './pages/AssetPage.vue'
 import Login from './pages/Login.vue'
+import AccountAccess from './pages/AccountAccess.vue'
 import History from './pages/History.vue'
 import Audit from './pages/Audit.vue'
 import Spreadsheets from './pages/Spreadsheets.vue'
@@ -15,7 +16,8 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
     routes: [
-      { path: '/entrar', name: 'login', component: Login },
+      { path: '/entrar', name: 'login', component: Login, meta: { public: true } },
+      { path: '/cadastro', name: 'account-access', component: AccountAccess, meta: { public: true } },
       { path: '/', name: 'dashboard', component: Overview },
       { path: '/patrimonios', name: 'assets', component: Assets },
       { path: '/patrimonios/setor/:setor', name: 'sector-assets', component: Assets },
@@ -33,13 +35,13 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
   })
   router.beforeEach(async to => {
     const session = useSession()
-    if (!session.checked && to.name !== 'login') {
+    if (!session.checked && !to.meta.public) {
       try { await session.restore() }
       catch { return { name: 'login', query: { indisponivel: '1' } } }
     }
-    if (!session.user && to.name !== 'login') return { name: 'login' }
+    if (!session.user && !to.meta.public) return { name: 'login' }
     if ((to.name === 'audit' || to.name === 'user-registration') && session.user?.perfil !== 'TITULAR') return { name: 'dashboard' }
-    if (session.user && to.name === 'login') return { name: 'dashboard' }
+    if (session.user && to.meta.public) return { name: 'dashboard' }
   })
   return router
 }

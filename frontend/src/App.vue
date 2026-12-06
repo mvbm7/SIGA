@@ -63,7 +63,7 @@ async function logout() {
 </script>
 
 <template>
-  <RouterView v-if="!session.user || route.name === 'login'" />
+  <RouterView v-if="!session.user || route.meta.public" />
   <div v-else class="shell" :class="{ compact, 'mobile-open': mobile }" @keydown.esc="closeMenu()">
     <a v-if="!mobile" class="skip-link" href="#principal">Ir para o conteúdo</a>
     <div v-if="mobile" class="drawer-overlay" aria-hidden="true" @click="closeMenu()"></div>

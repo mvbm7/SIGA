@@ -44,6 +44,7 @@ async function submit() {
         <p v-if="error" role="alert" class="error">{{ error }}</p>
         <button class="button primary" :disabled="loading">{{ loading ? 'Entrando…' : 'Entrar' }} <ArrowRight :size="18" /></button>
       </form>
+      <p class="mt-4">Não tem conta? <RouterLink class="underline" :to="{ name: 'account-access' }">Como se cadastrar</RouterLink></p>
     </section>
   </main>
 </template>

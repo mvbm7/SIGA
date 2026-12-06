@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeRouter } from './router'
 import { useTheme } from './stores/theme'
 import Login from './pages/Login.vue'
+import AccountAccess from './pages/AccountAccess.vue'
 import Dashboard from './pages/Dashboard.vue'
 import Overview from './pages/Overview.vue'
 import AssetPage from './pages/AssetPage.vue'
@@ -468,4 +469,19 @@ it('apresenta indicadores calculados quando o Ollama não está configurado', as
   await flushPromises()
   expect(wrapper.get('table').text()).toContain('51 bens')
   wrapper.unmount()
+})
+
+it('abre o cadastro pelo link da tela de login sem pedir autenticação', async () => {
+  const { router, global } = await setup('/entrar')
+  const login = mount(Login, { global })
+  const link = login.get('a[href="/cadastro"]')
+  expect(link.text()).toContain('cadastrar')
+  await router.push('/cadastro')
+  expect(router.currentRoute.value.name).toBe('account-access')
+  const page = mount(AccountAccess, { global })
+  expect(page.get('h1').text()).toBe('Cadastro de usuário')
+  expect(page.get('a[href="/entrar"]').text()).toContain('Voltar para o login')
+  expect(fetchMock).not.toHaveBeenCalled()
+  page.unmount()
+  login.unmount()
 })
