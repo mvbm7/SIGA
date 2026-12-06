@@ -15,7 +15,6 @@ const mobile = ref(false)
 const error = ref('')
 const future = [
   { icon: Inbox, label: 'Solicitações internas' },
-  { icon: Sparkles, label: 'Análise inteligente' },
 ]
 async function logout() {
   error.value = ''
@@ -45,6 +44,7 @@ async function logout() {
         <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/auditoria" active-class="active" title="Auditoria patrimonial" @click="mobile = false"><ClipboardCheck :size="19" /><span>Auditoria patrimonial</span></RouterLink>
         <RouterLink to="/relatorios" active-class="active" title="Relatórios e indicadores" @click="mobile = false"><ChartNoAxesCombined :size="19" /><span>Relatórios e indicadores</span></RouterLink>
         <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/usuarios/novo" active-class="active" title="Cadastro de usuários" @click="mobile = false"><UserPlus :size="19" /><span>Cadastro de usuários</span></RouterLink>
+        <RouterLink to="/analise" active-class="active" title="Análise inteligente" @click="mobile = false"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
         <p class="nav-caption">Em desenvolvimento</p>
         <div v-for="entry in future" :key="entry.label" class="future-link" :title="entry.label + ' — em desenvolvimento'"><component :is="entry.icon" :size="18" /><span>{{ entry.label }}</span></div>
       </nav>

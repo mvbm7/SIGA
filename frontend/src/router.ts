@@ -8,6 +8,7 @@ import History from './pages/History.vue'
 import Audit from './pages/Audit.vue'
 import Spreadsheets from './pages/Spreadsheets.vue'
 import UserRegistration from './pages/UserRegistration.vue'
+import Intelligence from './pages/Intelligence.vue'
 
 export function makeRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
@@ -22,6 +23,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/patrimonios/:id(\\d+)/editar', name: 'edit', component: AssetPage },
       { path: '/relatorios', name: 'reports', component: Dashboard },
       { path: '/usuarios/novo', name: 'user-registration', component: UserRegistration },
+      { path: '/analise', name: 'intelligence', component: Intelligence },
       { path: '/planilhas', name: 'spreadsheets', component: Spreadsheets },
       { path: '/historico', name: 'history', component: History },
       { path: '/auditoria', name: 'audit', component: Audit },

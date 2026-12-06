@@ -14,6 +14,7 @@ import Audit from './pages/Audit.vue'
 import AssetImport from './components/AssetImport.vue'
 import Spreadsheets from './pages/Spreadsheets.vue'
 import UserRegistration from './pages/UserRegistration.vue'
+import Intelligence from './pages/Intelligence.vue'
 import ChartPanel from './components/ChartPanel.vue'
 
 const references = {
@@ -317,5 +318,23 @@ it('valida confirmação da senha e cadastra uma conta de titular', async () => 
   expect(wrapper.get('[role=status]').text()).toContain('pessoa.teste')
   expect((password.element as HTMLInputElement).value).toBe('')
   expect((confirmPassword.element as HTMLInputElement).value).toBe('')
+  wrapper.unmount()
+})
+
+it('apresenta indicadores calculados quando o Ollama não está configurado', async () => {
+  fetchMock.mockImplementation((url: string) => {
+    if (url.endsWith('/me')) return answer(user)
+    if (url.endsWith('/estado')) return answer({ configurado: false, modelo: null })
+    return answer({ mensagem: 'Indicadores calculados pelo SIGA.', modelo: null, escopo: [], destaques: [],
+      dados: [{ rotulo: 'Total de patrimônios', valor: 51, unidade: 'bens' }] })
+  })
+  const { global } = await setup('/analise')
+  const wrapper = mount(Intelligence, { global })
+  await flushPromises()
+  expect(wrapper.text()).toContain('O Ollama está desativado')
+  await wrapper.get('textarea').setValue('Qual é o total de patrimônios?')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('table').text()).toContain('51 bens')
   wrapper.unmount()
 })

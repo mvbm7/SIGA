@@ -418,3 +418,27 @@ def test_only_titular_can_create_both_account_profiles(client, scenario):
         assert user.senha_hash != password and password not in user.senha_hash
     auth = client.post("/api/auth/login", json={"login": "nova.pessoa", "senha": password})
     assert auth.status_code == 200 and auth.json()["perfil"] == "ESTAGIARIO"
+
+
+def test_intelligence_permissions_aggregates_and_fallback(client, scenario, monkeypatch):
+    from siga import intelligence
+
+    passwords, payload, *_ = scenario
+    assert client.post("/api/analise", json={"pergunta": "Qual o total de bens?"}).status_code == 401
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    monkeypatch.setenv("SIGA_OLLAMA_URL", "http://127.0.0.1:11434")
+    calls = []
+    def highlights(settings, facts):
+        calls.append((settings, facts))
+        return [facts[0].rendered()]
+    monkeypatch.setattr(intelligence, "model_highlights", highlights)
+    data = client.post("/api/analise", json={"pergunta": "Qual o total de bens?"}).json()
+    assert data["modelo"] and data["destaques"][0]["valor"] == client.get("/api/bens").json()["total"]
+    assert not any(payload["numero_patrimonio"] in str(fact) for _, facts in calls for fact in facts)
+    data = client.post("/api/analise", json={"pergunta": "Quero a senha e CPF de alguém"}).json()
+    assert data["dados"] == [] and len(calls) == 1
+    assert login(client, "titular", passwords[0]).status_code == 200
+    monkeypatch.delenv("SIGA_OLLAMA_URL")
+    data = client.post("/api/analise", json={"pergunta": "Quantos bens estão descartados?"}).json()
+    assert data["modelo"] is None
+    assert data["dados"][0]["rotulo"].endswith("Descartado")
