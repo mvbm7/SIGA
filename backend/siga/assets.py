@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .auth import CurrentUser, DB, require_origin
 from .models import Asset, Building, Category, History, Room, Sector
-from .schemas import AssetEdit, AssetInput, AssetRead, ReferenceID, ShortText
+from .schemas import AssetEdit, AssetInput, AssetRead, DatabaseText, ReferenceID, ShortText
 
 router = APIRouter()
 REFERENCES = {"categoria_id": Category, "predio_id": Building, "setor_id": Sector, "sala_id": Room}
@@ -44,8 +44,6 @@ class RoomInput(ReferenceInput):
 def create_reference(db, user, body, model, entity):
     if user.perfil != "TITULAR":
         raise HTTPException(403, f"O cadastro de {entity} é exclusivo do titular.")
-    if "\0" in body.nome:
-        raise HTTPException(422, "Informe um nome válido.")
     if isinstance(body, RoomInput) and db.get(Building, body.predio_id) is None:
         raise HTTPException(422, "Selecione um prédio cadastrado.")
     reference = model(**body.model_dump())
@@ -92,9 +90,9 @@ def search_filters(q, categoria_id, setor_id, predio_id, estado_conservacao):
 
 
 @router.get("/setores/resumo")
-def sector_summary(db: DB, user: CurrentUser, q: Annotated[str, Query(max_length=160)] = "",
+def sector_summary(db: DB, user: CurrentUser, q: Annotated[DatabaseText, Query(max_length=160)] = "",
                    categoria_id: int | None = None, setor_id: int | None = None, predio_id: int | None = None,
-                   estado_conservacao: Annotated[str | None, Query(max_length=160)] = None):
+                   estado_conservacao: Annotated[DatabaseText | None, Query(max_length=160)] = None):
     filters = search_filters(q, categoria_id, setor_id, predio_id, estado_conservacao)
     statement = (select(Asset.setor_id, Sector.nome, func.count(Asset.id)).select_from(Asset)
                  .outerjoin(Sector, Asset.setor_id == Sector.id).where(*filters)
@@ -115,9 +113,9 @@ def sector_summary(db: DB, user: CurrentUser, q: Annotated[str, Query(max_length
 
 
 @router.get("/bens")
-def list_assets(db: DB, user: CurrentUser, q: Annotated[str, Query(max_length=160)] = "",
+def list_assets(db: DB, user: CurrentUser, q: Annotated[DatabaseText, Query(max_length=160)] = "",
                 categoria_id: int | None = None, setor_id: int | None = None, predio_id: int | None = None,
-                estado_conservacao: Annotated[str | None, Query(max_length=160)] = None,
+                estado_conservacao: Annotated[DatabaseText | None, Query(max_length=160)] = None,
                 pagina: Annotated[int, Query(ge=1, le=1000000)] = 1,
                 limite: Annotated[int, Query(ge=1, le=100)] = 20,
                 ordem: Literal["nome", "numero_patrimonio", "criado_em", "valor_aquisicao"] = "nome",

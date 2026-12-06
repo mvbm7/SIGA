@@ -520,3 +520,74 @@ def test_cadastro_de_predios_e_salas(client, scenario):
     references = client.get("/api/referencias").json()
     assert all(building in references["predio_id"] for building in buildings)
     assert all(room in references["sala_id"] for room in rooms)
+
+
+@pytest.mark.parametrize(("method", "path", "params", "payload", "field"), [
+    ("POST", "/api/bens", {}, {"numero_patrimonio": "VALID-001", "nome": "Equipamento\x00"}, "nome"),
+    ("GET", "/api/bens", {"q": "Inventário\x00"}, None, "q"),
+    ("GET", "/api/setores/resumo", {"estado_conservacao": "Bom\x00"}, None, "estado_conservacao"),
+    ("GET", "/api/dashboard", {"estado_conservacao": "Bom\x00"}, None, "estado_conservacao"),
+    ("GET", "/api/relatorios/patrimonio/xlsx", {"estado_conservacao": "Bom\x00"}, None, "estado_conservacao"),
+    ("GET", "/api/planilhas", {"q": "Processo\x00"}, None, "q"),
+    ("POST", "/api/auditorias", {}, {"titulo": "Inventário\x00", "bens": [1]}, "titulo"),
+])
+def test_campos_invalidos_retornam_erro_de_validacao(client, scenario, method, path, params, payload, field):
+    passwords, *_ = scenario
+    assert login(client, "titular", passwords[0]).status_code == 200
+    response = client.request(method, path, params=params, json=payload)
+    assert response.status_code == 422
+    assert field in response.json()["campos"]
+
+
+def test_rotas_exigem_autenticacao_e_respeitam_perfil(client, scenario):
+    passwords, payload, *_ = scenario
+    shared = [
+        "/api/referencias", "/api/bens", "/api/setores/resumo", "/api/dashboard", "/api/historico",
+        "/api/relatorios/patrimonio/pdf", "/api/relatorios/patrimonio/xlsx", "/api/planilhas",
+        "/api/analise/estado",
+    ]
+    restricted = [
+        ("GET", "/api/auditorias", None),
+        ("GET", "/api/auditorias/1", None),
+        ("POST", "/api/auditorias", {"titulo": "Conferência", "bens": [1]}),
+        ("PUT", "/api/auditorias/1/itens/1", {"status": "ENCONTRADO"}),
+        ("POST", "/api/auditorias/1/encerrar", {"incompleto": True}),
+        ("POST", "/api/auditorias/1/reabrir", {"encerrada_em": "2026-01-01T12:00:00Z"}),
+        ("POST", "/api/auditorias/1/inspecao/aprovar", {"encerrada_em": "2026-01-01T12:00:00Z"}),
+        ("POST", "/api/setores", {"nome": "Setor fictício"}),
+        ("POST", "/api/categorias", {"nome": "Categoria fictícia"}),
+        ("POST", "/api/predios", {"nome": "Prédio fictício"}),
+        ("POST", "/api/salas", {"nome": "Sala fictícia", "predio_id": 1}),
+        ("POST", "/api/usuarios", {"nome": "Conta fictícia", "email": "conta@siga.example",
+                                  "perfil": "ESTAGIARIO", "senha": token_urlsafe()}),
+    ]
+    for path in shared:
+        assert client.get(path).status_code == 401, path
+    for method, path, body in restricted + [("POST", "/api/bens", payload)]:
+        assert client.request(method, path, json=body).status_code == 401, path
+
+    for role, password in zip(("titular", "estagiario"), passwords, strict=True):
+        assert login(client, role, password).status_code == 200
+        for path in shared:
+            assert client.get(path).status_code == 200, (role, path)
+    for method, path, body in restricted:
+        assert client.request(method, path, json=body).status_code == 403, path
+
+
+def test_integridade_de_localizacao_e_edicao_sem_mudanca(client, scenario):
+    passwords, payload, *_ = scenario
+    assert login(client, "titular", passwords[0]).status_code == 200
+    first = client.post("/api/predios", json={"nome": "Prédio de integridade A"}).json()["id"]
+    second = client.post("/api/predios", json={"nome": "Prédio de integridade B"}).json()["id"]
+    room = client.post("/api/salas", json={"nome": "Sala de integridade", "predio_id": first}).json()["id"]
+    fields = {**payload, "numero_patrimonio": "LOCAL-TESTE", "sala_id": room, "predio_id": second}
+    assert client.post("/api/bens", json=fields).status_code == 422
+    assert client.get("/api/bens", params={"q": "LOCAL-TESTE"}).json()["total"] == 0
+    fields["predio_id"] = first
+    response = client.post("/api/bens", json=fields)
+    assert response.status_code == 201, response.text
+    asset = response.json()
+    url = f"/api/bens/{asset['id']}"
+    assert client.put(url, json={**fields, "versao": asset["versao"]}).json()["versao"] == 1
+    assert client.get("/api/historico", params={"bem_id": asset["id"]}).json()["total"] == 1
+    assert client.get("/api/bens/2147483647").status_code == 404

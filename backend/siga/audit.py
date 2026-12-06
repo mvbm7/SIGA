@@ -10,7 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .auth import CurrentUser, DB, now, require_origin
 from .models import Asset, Base
-from .schemas import ReferenceID, ShortText
+from .schemas import DatabaseText, ReferenceID, ShortText
 
 router = APIRouter(prefix="/auditorias")
 
@@ -93,8 +93,8 @@ class Opening(BaseModel):
 
 class Check(BaseModel):
     status: Literal["ENCONTRADO", "NAO_ENCONTRADO"]
-    divergencia: str | None = Field(None, max_length=2000)
-    observacao: str | None = Field(None, max_length=2000)
+    divergencia: DatabaseText | None = Field(None, max_length=2000)
+    observacao: DatabaseText | None = Field(None, max_length=2000)
 
 
 class Closing(BaseModel):

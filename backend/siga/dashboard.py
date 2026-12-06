@@ -8,6 +8,7 @@ from .audit import AuditCheckEvent
 from .assets import filter_assets
 from .auth import CurrentUser, DB
 from .models import Asset, Building, Category, History, ImportBatch, Sector
+from .schemas import DatabaseText
 
 router = APIRouter()
 
@@ -15,7 +16,7 @@ router = APIRouter()
 @router.get("/dashboard")
 def dashboard(db: DB, user: CurrentUser, categoria_id: int | None = None,
               setor_id: int | None = None, predio_id: int | None = None,
-              estado_conservacao: Annotated[str | None, Query(max_length=160)] = None):
+              estado_conservacao: Annotated[DatabaseText | None, Query(max_length=160)] = None):
     filters = filter_assets(categoria_id, setor_id, predio_id, estado_conservacao)
     return indicators(db, filters)
 

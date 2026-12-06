@@ -13,6 +13,7 @@ const list = ref<Session[]>([])
 const total = ref(0)
 const page = ref(1)
 const current = ref<(Session & { itens: Item[]; inspecao: Approval | null })>()
+const detailTarget = ref<number>()
 const setup = ref(false)
 const title = ref('')
 const references = ref<References>()
@@ -45,14 +46,21 @@ async function load(next = 1) {
     total.value = data.total
     page.value = next
     current.value = undefined
+    detailTarget.value = undefined
     setup.value = false
     editing.value = undefined
   })
 }
 async function detail(id: number) {
+  detailTarget.value = id
+  current.value = undefined
   current.value = await api('/auditorias/' + id)
+  detailTarget.value = undefined
   editing.value = undefined
   incomplete.value = false
+}
+async function retryDetail() {
+  if (detailTarget.value !== undefined) await detail(detailTarget.value)
 }
 async function find(next = 1, apply = true) {
   const requested = apply ? { ...filters.value } : appliedFilters.value
@@ -77,10 +85,10 @@ async function open() {
   const session = await api<Session>('/auditorias', {
     method: 'POST', body: JSON.stringify({ titulo: title.value, bens: selected.value.map(item => item.id) }),
   })
-  await detail(session.id)
   setup.value = false
   selected.value = []
   title.value = ''
+  await detail(session.id)
 }
 function edit(item: Item) {
   editing.value = item
@@ -118,7 +126,7 @@ onMounted(() => load())
 
 <template>
   <div class="page-heading"><div><h1>Auditoria patrimonial</h1><p>Abertura, conferência e encerramento de sessões.</p></div>
-    <button v-if="!current && !setup" class="button primary" :disabled="busy" @click="run(startSetup)">Abrir sessão</button>
+    <button v-if="!current && !setup && detailTarget === undefined" class="button primary" :disabled="busy" @click="run(startSetup)">Abrir sessão</button>
     <button v-else class="button secondary" :disabled="busy" @click="load()">Voltar às sessões</button>
   </div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -188,6 +196,10 @@ onMounted(() => load())
       </section>
     </section>
   </template>
+  <section v-else-if="detailTarget !== undefined" class="panel">
+    <button v-if="!busy" class="button secondary" type="button" data-action="retry-audit"
+      @click="run(retryDetail)">Tentar carregar sessão</button>
+  </section>
   <section v-else class="panel stack">
     <p v-if="!list.length && !busy">Nenhuma sessão disponível.</p>
     <div v-for="session in list" :key="session.id" class="audit-session">

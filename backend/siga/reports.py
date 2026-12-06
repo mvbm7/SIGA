@@ -17,6 +17,7 @@ from .dashboard import indicators
 from .excel import BRL, MONTH, PERCENT, XLSX_TYPE, styled_sheet
 from .history import LOCAL
 from .models import Building, Category, Sector
+from .schemas import DatabaseText
 
 router = APIRouter(prefix="/relatorios")
 GROUPS = {"categorias": "Categoria", "setores": "Setor", "predios": "Prédio", "conservacao": "Conservação"}
@@ -97,7 +98,7 @@ def pdf_report(stream, content):
 @router.get("/patrimonio/{formato}")
 def export(formato: Literal["xlsx", "pdf"], db: DB, user: CurrentUser,
            categoria_id: int | None = None, setor_id: int | None = None, predio_id: int | None = None,
-           estado_conservacao: Annotated[str | None, Query(max_length=160)] = None):
+           estado_conservacao: Annotated[DatabaseText | None, Query(max_length=160)] = None):
     filters = filter_assets(categoria_id, setor_id, predio_id, estado_conservacao)
     scope = []
     for title, model, key in (("Categoria", Category, categoria_id), ("Setor", Sector, setor_id),

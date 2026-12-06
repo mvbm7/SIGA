@@ -5,7 +5,15 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
-ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+
+def reject_nul(value: str) -> str:
+    if "\0" in value:
+        raise ValueError("Remova os caracteres inválidos.")
+    return value
+
+
+DatabaseText = Annotated[str, AfterValidator(reject_nul)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160), AfterValidator(reject_nul)]
 ReferenceID = Annotated[int, Field(gt=0, le=2147483647)]
 
 
@@ -24,9 +32,13 @@ EmailAddress = Annotated[str, AfterValidator(normalize_email)]
 
 class AssetInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    numero_patrimonio: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    numero_patrimonio: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80), AfterValidator(reject_nul),
+    ]
     nome: ShortText
-    descricao: Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)] | None = None
+    descricao: Annotated[
+        str, StringConstraints(strip_whitespace=True, max_length=4000), AfterValidator(reject_nul),
+    ] | None = None
     categoria_id: ReferenceID | None = None
     fabricante: ShortText | None = None
     modelo: ShortText | None = None

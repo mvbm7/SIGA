@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, query } from '../services/api'
 
@@ -11,17 +11,23 @@ const page = ref(1)
 const loading = ref(false)
 const error = ref('')
 const format = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'America/Fortaleza' })
+let request = 0
 async function load(next = 1) {
+  const current = ++request
   loading.value = true
   error.value = ''
   try {
-    result.value = await api<Result>('/historico?' + query({ pagina: next, bem_id: typeof route.query.bem === 'string' ? route.query.bem : null }))
+    const response = await api<Result>('/historico?' + query({ pagina: next, bem_id: typeof route.query.bem === 'string' ? route.query.bem : null }))
+    if (current !== request) return
+    result.value = response
     page.value = next
   } catch (issue) {
-    error.value = (issue as Error).message
-  } finally { loading.value = false }
+    if (current === request) error.value = (issue as Error).message
+  } finally {
+    if (current === request) loading.value = false
+  }
 }
-onMounted(() => load())
+watch(() => route.query.bem, () => load(), { immediate: true })
 </script>
 
 <template>

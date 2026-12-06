@@ -16,7 +16,7 @@ from .auth import CurrentUser, DB, require_origin
 from .imports import MAX_BYTES, file_bytes
 from .models import Base, User
 from .excel import XLSX_TYPE
-from .schemas import ShortText
+from .schemas import DatabaseText, ShortText
 
 router = APIRouter(prefix="/planilhas")
 
@@ -55,7 +55,7 @@ def validate_xlsx(data):
 
 
 @router.get("")
-def list_files(db: DB, user: CurrentUser, q: Annotated[str, Query(max_length=160)] = "",
+def list_files(db: DB, user: CurrentUser, q: Annotated[DatabaseText, Query(max_length=160)] = "",
                pagina: int = Query(1, ge=1, le=1000000)):
     model = ProcessSpreadsheet
     statement = select(model.id, model.processo, model.arquivo, User.nome.label("autor"),

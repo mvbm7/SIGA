@@ -151,6 +151,25 @@ describe('Histórico e auditoria', () => {
     wrapper.unmount()
   })
 
+  it('atualiza o histórico ao navegar entre a ficha e a consulta geral', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.endsWith('/me')) return answer(user)
+      const filtered = url.includes('bem_id=2')
+      return answer({ total: 1, exportacao_disponivel: false, itens: [{
+        id: 1, bem_id: 2, autor: filtered ? 'Autor da ficha' : 'Autor da consulta geral',
+        acao: 'Cadastro patrimonial', numero_patrimonio: '001', campos: [], ocorrido_em: '2026-12-06T12:00:00-03:00',
+      }] })
+    })
+    const { global, router } = await setup('/historico?bem=2')
+    const wrapper = mount(History, { global })
+    await flushPromises()
+    expect(wrapper.get('table').text()).toContain('Autor da ficha')
+    await router.push('/historico')
+    await flushPromises()
+    expect(wrapper.get('table').text()).toContain('Autor da consulta geral')
+    wrapper.unmount()
+  })
+
   it('bloqueia a rota de auditoria para o estagiário', async () => {
     fetchMock.mockImplementation(() => answer(user))
     const { router } = await setup('/auditoria')
@@ -165,6 +184,40 @@ describe('Histórico e auditoria', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Abrir sessão')
     expect(wrapper.text()).toContain('Conferência de teste')
+    wrapper.unmount()
+  })
+
+  it('permite recuperar uma sessão já criada sem repetir o cadastro', async () => {
+    let detailCalls = 0
+    fetchMock.mockImplementation((url: string, options: RequestInit) => {
+      if (url.endsWith('/me')) return answer({ ...user, perfil: 'TITULAR' })
+      if (url.endsWith('/referencias')) return answer(references)
+      if (url.startsWith('/api/bens?')) return answer({
+        total: 1, itens: [{ id: 1, nome: 'Microscópio', numero_patrimonio: '001' }],
+      })
+      if (url === '/api/auditorias/12') {
+        if (++detailCalls === 1) return answer({ detail: 'Falha ao carregar a sessão.' }, 503)
+        return answer({ id: 12, titulo: 'Inventário', titular_id: 1, status: 'ABERTA', itens: [], inspecao: null })
+      }
+      if (options?.method === 'POST') return answer({ id: 12, titulo: 'Inventário', titular_id: 1, status: 'ABERTA' }, 201)
+      return answer({ total: 0, itens: [] })
+    })
+    const { global } = await setup('/auditoria')
+    const wrapper = mount(Audit, { global })
+    await flushPromises()
+    await wrapper.get('.page-heading button').trigger('click')
+    await flushPromises()
+    await wrapper.get('input[type=checkbox]').setValue(true)
+    const form = wrapper.findAll('form')[1]
+    await form.get('input').setValue('Inventário')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(wrapper.find('.audit-setup').exists()).toBe(false)
+    expect(wrapper.get('[role=alert]').text()).toContain('Falha ao carregar')
+    await wrapper.get('[data-action=retry-audit]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Inventário · Aberta')
+    expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1)
     wrapper.unmount()
   })
 
