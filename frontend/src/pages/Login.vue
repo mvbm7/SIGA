@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PasswordField from '../components/PasswordField.vue'
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowRight, Moon, Sun } from '@lucide/vue'
@@ -39,7 +40,7 @@ async function submit() {
       <p v-if="route.query.indisponivel" class="notice" role="status">O serviço está temporariamente indisponível.</p>
       <form class="stack" @submit.prevent="submit">
         <label>E-mail<input v-model="email" type="email" autocomplete="username" spellcheck="false" required maxlength="254"></label>
-        <label>Senha<input v-model="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+        <PasswordField id="login-password" v-model="password" label="Senha" autocomplete="current-password" required maxlength="256" />
         <p v-if="error" role="alert" class="error">{{ error }}</p>
         <button class="button primary" :disabled="loading">{{ loading ? 'Entrando…' : 'Entrar' }} <ArrowRight :size="18" /></button>
       </form>

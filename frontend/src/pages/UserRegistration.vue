@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PasswordField from '../components/PasswordField.vue'
 import { ref } from 'vue'
 import { UserPlus } from '@lucide/vue'
 import { api, ApiError } from '../services/api'
@@ -64,15 +65,14 @@ async function submit() {
           spellcheck="false" maxlength="254" required>
       </label>
       <label class="full">Perfil<select v-model="role"><option value="ESTAGIARIO">Estagiário</option><option value="TITULAR">Titular</option></select></label>
-      <label>Senha
-        <input v-model="password" :aria-invalid="invalid.includes('senha')" type="password" autocomplete="new-password"
-          minlength="8" maxlength="256" aria-describedby="password-help" required>
+      <PasswordField id="registration-password" v-model="password" label="Senha"
+        :aria-invalid="invalid.includes('senha')" autocomplete="new-password" minlength="8" maxlength="256"
+        aria-describedby="password-help" required>
         <small id="password-help">Use pelo menos 8 caracteres.</small>
-      </label>
-      <label>Confirmar senha
-        <input v-model="confirmation" :aria-invalid="invalid.includes('confirmacao')" type="password" autocomplete="new-password"
-          minlength="8" maxlength="256" required>
-      </label>
+      </PasswordField>
+      <PasswordField id="registration-confirmation" v-model="confirmation" label="Confirmar senha"
+        toggle-label="confirmação da senha" :aria-invalid="invalid.includes('confirmacao')"
+        autocomplete="new-password" minlength="8" maxlength="256" required />
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}<span v-if="invalid.some(field => fields[field])"> {{ invalid.filter(field => fields[field]).map(field => fields[field]).join(', ') }}.</span></p>
     <div><button class="button primary" :disabled="busy"><UserPlus :size="18" aria-hidden="true" /> {{ busy ? 'Cadastrando…' : 'Cadastrar usuário' }}</button></div>

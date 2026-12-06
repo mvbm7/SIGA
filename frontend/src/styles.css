@@ -251,3 +251,9 @@ tbody tr:focus-within { background: var(--subtle); }
 .inventory-locations { margin-bottom: var(--section-gap); }
 .inventory-locations form { margin-bottom: 0; }
 .inventory-locations ul ul { padding-inline-start: 16px; }
+
+.password-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.password-control { position: relative; }
+.password-control input { padding-inline-end: 52px; }
+.password-control .icon-button { position: absolute; inset: 0 0 0 auto; width: 44px; height: 100%; }
+.password-control input::-ms-reveal { display: none; }
