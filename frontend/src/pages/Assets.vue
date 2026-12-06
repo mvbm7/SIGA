@@ -110,16 +110,20 @@ watch(() => route.fullPath, () => {
   <div class="page-heading">
     <div><h1>{{ inSector ? sectorName : 'Patrimônios' }}</h1><p>{{ inSector ? 'Bens deste setor, agrupados por categoria.' : 'Abra um setor para ver os bens por categoria.' }}</p></div>
     <RouterLink v-if="inSector && references && route.params.setor !== 'sem-setor'" class="button primary" :to="{ name: 'create', query: { setor: String(route.params.setor) } }"><Plus :size="18" /> Cadastrar bem</RouterLink>
-    <button v-else-if="!inSector && session.user?.perfil === 'TITULAR'" class="button primary" type="button"
-      :aria-expanded="newSector" aria-controls="new-sector-form" @click="newSector = !newSector"><Plus :size="18" /> {{ newSector ? 'Fechar cadastro de setor' : 'Novo setor' }}</button>
+    <div v-else-if="!inSector" class="heading-actions">
+      <button v-if="references" class="button secondary" type="button" :aria-expanded="showLocations"
+        :aria-controls="showLocations ? 'inventory-locations' : undefined" @click="showLocations = !showLocations">
+        <Building2 :size="18" aria-hidden="true" /> Prédios e salas
+      </button>
+      <button v-if="session.user?.perfil === 'TITULAR'" class="button primary" type="button"
+        :aria-expanded="newSector" :aria-controls="newSector ? 'new-sector-form' : undefined" @click="newSector = !newSector">
+        <Plus :size="18" /> {{ newSector ? 'Fechar cadastro de setor' : 'Novo setor' }}
+      </button>
+    </div>
   </div>
   <div v-if="!inSector && newSector" id="new-sector-form"><ReferenceForm kind="setor" @created="sectorCreated" /></div>
   <template v-if="!inSector && references">
-    <button class="button secondary" type="button" :aria-expanded="showLocations"
-      :aria-controls="showLocations ? 'inventory-locations' : undefined" @click="showLocations = !showLocations">
-      <Building2 :size="18" aria-hidden="true" /> Prédios e salas
-    </button>
-    <section v-if="showLocations" id="inventory-locations" class="panel stack">
+    <section v-if="showLocations" id="inventory-locations" class="panel stack inventory-locations">
       <h2>Prédios e salas</h2>
       <p v-if="locationError" class="error" role="alert">{{ locationError }}</p>
       <template v-if="session.user?.perfil === 'TITULAR'">

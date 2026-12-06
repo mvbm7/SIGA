@@ -17,7 +17,7 @@ defineProps<{
     <article class="panel metric">
       <span class="metric-icon"><Banknote :size="20" aria-hidden="true" /></span>
       <h2>Valor de aquisição</h2><strong>{{ money(data.valor_aquisicao) }}</strong>
-      <p>{{ number.format(data.sem_valor) }} bens sem valor informado</p>
+      <p>{{ number.format(data.sem_valor) }} {{ data.sem_valor === 1 ? 'bem' : 'bens' }} sem valor informado</p>
     </article>
     <article class="panel metric">
       <span class="metric-icon"><Layers3 :size="20" aria-hidden="true" /></span>

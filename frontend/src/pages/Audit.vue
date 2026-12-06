@@ -107,14 +107,17 @@ onMounted(() => load())
   </div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="busy" role="status">Processando…</p>
-  <template v-if="setup">
+  <div v-if="setup" class="audit-setup">
     <form class="panel stack" @submit.prevent="run(find)">
       <label>Buscar bens para a conferência<input v-model="search" maxlength="160" placeholder="Nome, patrimônio ou série"></label>
       <button class="button secondary" :disabled="busy">Buscar</button>
-      <label v-for="asset in assets" :key="asset.id" class="audit-checkbox">
-        <input type="checkbox" :checked="selected.some(item => item.id === asset.id)" @change="toggle(asset)"> {{ asset.numero_patrimonio }} · {{ asset.nome }}
-      </label>
-      <p v-if="!assets.length">Nenhum bem encontrado.</p>
+      <div v-if="assets.length" class="audit-asset-list">
+        <label v-for="asset in assets" :key="asset.id" class="audit-checkbox">
+          <input type="checkbox" :checked="selected.some(item => item.id === asset.id)" @change="toggle(asset)">
+          <span>{{ asset.numero_patrimonio }} · {{ asset.nome }}</span>
+        </label>
+      </div>
+      <p v-else>Nenhum bem encontrado.</p>
     </form>
     <form class="panel stack" @submit.prevent="run(open)">
       <label>Título da sessão<input v-model="title" maxlength="160" required></label>
@@ -122,7 +125,7 @@ onMounted(() => load())
       <ul v-if="selected.length"><li v-for="asset in selected" :key="asset.id">{{ asset.numero_patrimonio }} · {{ asset.nome }} <button type="button" class="button secondary" @click="toggle(asset)">Remover</button></li></ul>
       <button class="button primary" :disabled="busy || !selected.length">Confirmar abertura</button>
     </form>
-  </template>
+  </div>
   <template v-else-if="current">
     <section class="panel stack"><h2>{{ current.titulo }} · {{ labels[current.status] }}</h2>
       <div class="table-wrap"><table><thead><tr><th scope="col">Bem</th><th scope="col">Resultado</th><th scope="col">Divergência e observação</th><th scope="col">Ação</th></tr></thead>
@@ -154,7 +157,7 @@ onMounted(() => load())
   </template>
   <section v-else class="panel stack">
     <p v-if="!list.length && !busy">Nenhuma sessão disponível.</p>
-    <div v-for="session in list" :key="session.id" class="actions">
+    <div v-for="session in list" :key="session.id" class="audit-session">
       <span>{{ session.titulo }} · {{ labels[session.status] }}</span>
       <button class="button secondary" :disabled="busy" @click="run(() => detail(session.id))">Ver sessão</button>
     </div>
