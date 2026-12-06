@@ -1,4 +1,4 @@
-# SIGA v0.1.0
+# SIGA
 
 Sistema de Gestão Patrimonial.
 

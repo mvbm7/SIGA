@@ -35,7 +35,6 @@ async function submit() {
     <section class="login-panel panel">
       <Brand />
       <h1>Entrar no SIGA</h1>
-      <p class="muted">Sistema de Gestão Patrimonial</p>
       <p v-if="route.query.expirada" class="notice" role="status">Sua sessão expirou. Entre novamente.</p>
       <p v-if="route.query.indisponivel" class="notice" role="status">O serviço está temporariamente indisponível.</p>
       <form class="stack" @submit.prevent="submit">

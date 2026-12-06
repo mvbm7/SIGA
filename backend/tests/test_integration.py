@@ -61,7 +61,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -389,3 +389,32 @@ def test_process_spreadsheet_upload_search_and_download(client, scenario):
     assert downloaded.status_code == 200 and downloaded.content == payload
     assert "attachment" in downloaded.headers["content-disposition"]
     assert client.get("/api/bens").json()["total"] == before
+
+
+def test_only_titular_can_create_both_account_profiles(client, scenario):
+    from siga.models import User
+
+    passwords, *_ = scenario
+    password = token_urlsafe(24)
+    body = {"nome": "Nova pessoa de teste", "login": "NOVA.PESSOA", "perfil": "ESTAGIARIO", "senha": password}
+    assert client.post("/api/usuarios", json=body).status_code == 401
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.post("/api/usuarios", json=body).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    author_id = client.get("/api/auth/me").json()["id"]
+    assert client.post("/api/usuarios", json={**body, "senha": "curta"}).status_code == 422
+    assert client.post("/api/usuarios", json={**body, "perfil": "ADMIN"}).status_code == 422
+    created = client.post("/api/usuarios", json=body)
+    assert created.status_code == 201
+    assert set(created.json()) == {"id", "nome", "login", "perfil"}
+    assert created.json()["login"] == "nova.pessoa"
+    assert client.post("/api/usuarios", json={**body, "login": "nova.pessoa"}).status_code == 409
+    second = client.post("/api/usuarios", json={**body, "login": "novo.titular", "perfil": "TITULAR"})
+    assert second.status_code == 201 and second.json()["perfil"] == "TITULAR"
+    assert client.get("/api/auth/me").json()["id"] == author_id
+    with Session(engine) as db:
+        user = db.get(User, created.json()["id"])
+        assert user.criado_por_id == author_id and user.criado_em is not None
+        assert user.senha_hash != password and password not in user.senha_hash
+    auth = client.post("/api/auth/login", json={"login": "nova.pessoa", "senha": password})
+    assert auth.status_code == 200 and auth.json()["perfil"] == "ESTAGIARIO"

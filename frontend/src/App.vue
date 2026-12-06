@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, Inbox } from '@lucide/vue'
+import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, Inbox, UserPlus } from '@lucide/vue'
 import Brand from './components/Brand.vue'
 import { useSession } from './stores/session'
 import { useTheme } from './stores/theme'
@@ -44,15 +44,16 @@ async function logout() {
         <RouterLink to="/historico" active-class="active" title="Histórico cadastral" @click="mobile = false"><History :size="19" /><span>Histórico cadastral</span></RouterLink>
         <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/auditoria" active-class="active" title="Auditoria patrimonial" @click="mobile = false"><ClipboardCheck :size="19" /><span>Auditoria patrimonial</span></RouterLink>
         <RouterLink to="/relatorios" active-class="active" title="Relatórios e indicadores" @click="mobile = false"><ChartNoAxesCombined :size="19" /><span>Relatórios e indicadores</span></RouterLink>
+        <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/usuarios/novo" active-class="active" title="Cadastro de usuários" @click="mobile = false"><UserPlus :size="19" /><span>Cadastro de usuários</span></RouterLink>
         <p class="nav-caption">Em desenvolvimento</p>
         <div v-for="entry in future" :key="entry.label" class="future-link" :title="entry.label + ' — em desenvolvimento'"><component :is="entry.icon" :size="18" /><span>{{ entry.label }}</span></div>
       </nav>
-      <div class="sidebar-footer"><small>SIGA v0.1.0</small></div>
+      <div class="sidebar-footer"><small>v0.1.0</small></div>
     </aside>
     <div class="workspace">
       <header class="topbar">
         <button class="icon-button mobile-menu" :aria-expanded="mobile" aria-controls="menu" aria-label="Menu principal" @click="mobile = !mobile"><Menu :size="20" /></button>
-        <span class="topbar-title">Sistema de Gestão Patrimonial</span>
+        <span class="topbar-title">SIGA</span>
         <div class="account">
           <button class="icon-button" :aria-label="theme.dark ? 'Ativar tema claro' : 'Ativar tema escuro'" @click="theme.toggle()"><Sun v-if="theme.dark" :size="19" /><Moon v-else :size="19" /></button>
           <span class="avatar" aria-hidden="true">{{ session.user.nome.slice(0, 1).toUpperCase() }}</span>

@@ -49,6 +49,8 @@ class User(Base):
     perfil: Mapped[str] = mapped_column(String(12))
     senha_hash: Mapped[str]
     ativo: Mapped[bool] = mapped_column(default=True)
+    criado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuario.id", name="fk_usuario_criado_por"))
+    criado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class WriteGrant(Base):

@@ -13,6 +13,7 @@ import History from './pages/History.vue'
 import Audit from './pages/Audit.vue'
 import AssetImport from './components/AssetImport.vue'
 import Spreadsheets from './pages/Spreadsheets.vue'
+import UserRegistration from './pages/UserRegistration.vue'
 import ChartPanel from './components/ChartPanel.vue'
 
 const references = {
@@ -286,5 +287,35 @@ it('envia uma planilha com identificação do processo e oferece download', asyn
   await flushPromises()
   expect(wrapper.text()).toContain('Planilha enviada.')
   expect(wrapper.get('a[aria-label="Baixar equipamentos.xlsx"]').attributes('href')).toBe('/api/planilhas/7/arquivo')
+  wrapper.unmount()
+})
+
+it('bloqueia a tela de cadastro de usuários para o estagiário', async () => {
+  fetchMock.mockImplementation(() => answer(user))
+  const { router } = await setup('/usuarios/novo')
+  expect(router.currentRoute.value.path).toBe('/')
+})
+
+it('valida confirmação da senha e cadastra uma conta de titular', async () => {
+  fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer({ ...user, perfil: 'TITULAR' })
+    : answer({ id: 9, nome: 'Pessoa de teste', login: 'pessoa.teste', perfil: 'TITULAR' }, 201))
+  const { global } = await setup('/usuarios/novo')
+  const wrapper = mount(UserRegistration, { global })
+  const [name, username] = wrapper.findAll('input')
+  await name.setValue('Pessoa de teste')
+  await username.setValue('pessoa.teste')
+  await wrapper.get('select').setValue('TITULAR')
+  const [password, confirmPassword] = wrapper.findAll('input[type=password]')
+  await password.setValue('Senha fictícia para teste 01')
+  await confirmPassword.setValue('Senha fictícia para teste 02')
+  await wrapper.get('form').trigger('submit')
+  expect(wrapper.get('[role=alert]').text()).toContain('confirmação')
+  expect(fetchMock.mock.calls.some(([url]) => url === '/api/usuarios')).toBe(false)
+  await confirmPassword.setValue('Senha fictícia para teste 01')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('[role=status]').text()).toContain('pessoa.teste')
+  expect((password.element as HTMLInputElement).value).toBe('')
+  expect((confirmPassword.element as HTMLInputElement).value).toBe('')
   wrapper.unmount()
 })
