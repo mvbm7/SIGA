@@ -17,6 +17,8 @@ router = APIRouter(prefix="/auth")
 DB = Annotated[Session, Depends(get_db)]
 COOKIE = "siga_session"
 LIFETIME = timedelta(hours=8)
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 256
 
 
 def now():
@@ -57,7 +59,7 @@ CurrentUser = Annotated[User, Depends(user_for_request)]
 
 class Credentials(BaseModel):
     login: str = Field(min_length=1, max_length=80)
-    senha: str = Field(min_length=1, max_length=256)
+    senha: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
 
 def identity(user):

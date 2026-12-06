@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .assets import save_asset
-from .auth import now, password_hash
+from .auth import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, now, password_hash
 from .audit import AuditCheckEvent, AuditItem, AuditSession
 from .config import database_url, demo, engine
 from .models import Asset, Building, Category, ImportBatch, Room, Sector, User, WriteGrant
@@ -106,9 +106,9 @@ def main():
         passwords = []
         for login, _, _ in ACCOUNTS:
             existing = db.scalar(select(User.id).where(User.login == login))
-            password = getpass(f"Senha para {login} (mínimo de 16 caracteres): ") if existing is None else ""
-            if existing is None and not 16 <= len(password) <= 256:
-                parser.error("A senha deve ter entre 16 e 256 caracteres.")
+            password = getpass(f"Senha para {login} (mínimo de {MIN_PASSWORD_LENGTH} caracteres): ") if existing is None else ""
+            if existing is None and not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
+                parser.error(f"A senha deve ter entre {MIN_PASSWORD_LENGTH} e {MAX_PASSWORD_LENGTH} caracteres.")
             passwords.append(password)
         users, sector = add_demo(db, passwords)
         if args.dados:

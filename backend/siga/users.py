@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from .auth import CurrentUser, DB, password_hash, require_origin
+from .auth import CurrentUser, DB, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, password_hash, require_origin
 from .models import User
 from .schemas import ShortText
 
@@ -20,7 +20,7 @@ class UserInput(BaseModel):
         strip_whitespace=True, min_length=3, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$",
     )]
     perfil: Literal["TITULAR", "ESTAGIARIO"]
-    senha: str = Field(min_length=16, max_length=256)
+    senha: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_origin)])

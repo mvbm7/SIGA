@@ -82,10 +82,10 @@ onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
     <div ref="element" v-show="points.length" class="chart" role="img" :aria-label="title + '. Valores disponíveis na tabela a seguir.'" />
     <details v-if="points.length">
       <summary>Ver dados</summary>
-      <table>
+      <div class="table-wrap"><table>
         <thead><tr><th scope="col">Grupo</th><th scope="col">Total</th><th v-if="points[0]?.percentual !== undefined" scope="col">Percentual</th></tr></thead>
         <tbody><tr v-for="(point, index) in points" :key="index"><td><slot name="group" :point="point">{{ point.nome }}</slot></td><td>{{ number.format(point.total) }}</td><td v-if="point.percentual !== undefined">{{ number.format(point.percentual) }}%</td></tr></tbody>
-      </table>
+      </table></div>
     </details>
   </article>
 </template>

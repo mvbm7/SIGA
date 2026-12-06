@@ -25,6 +25,11 @@ async function submit() {
     invalid.value = ['nome']
     return
   }
+  if (Array.from(password.value).length < 8) {
+    error.value = 'Use pelo menos 8 caracteres na senha.'
+    invalid.value = ['senha']
+    return
+  }
   if (password.value !== confirmation.value) {
     error.value = 'A confirmação precisa ser igual à senha.'
     invalid.value = ['confirmacao']
@@ -62,12 +67,12 @@ async function submit() {
       <label class="full">Perfil<select v-model="role"><option value="ESTAGIARIO">Estagiário</option><option value="TITULAR">Titular</option></select></label>
       <label>Senha
         <input v-model="password" :aria-invalid="invalid.includes('senha')" type="password" autocomplete="new-password"
-          minlength="16" maxlength="256" aria-describedby="password-help" required>
-        <small id="password-help">Use pelo menos 16 caracteres.</small>
+          minlength="8" maxlength="256" aria-describedby="password-help" required>
+        <small id="password-help">Use pelo menos 8 caracteres.</small>
       </label>
       <label>Confirmar senha
         <input v-model="confirmation" :aria-invalid="invalid.includes('confirmacao')" type="password" autocomplete="new-password"
-          minlength="16" maxlength="256" required>
+          minlength="8" maxlength="256" required>
       </label>
     </div>
     <p v-if="error" class="error" role="alert">{{ error }}<span v-if="invalid.some(field => fields[field])"> {{ invalid.filter(field => fields[field]).map(field => fields[field]).join(', ') }}.</span></p>

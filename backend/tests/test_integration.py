@@ -395,14 +395,15 @@ def test_only_titular_can_create_both_account_profiles(client, scenario):
     from siga.models import User
 
     passwords, *_ = scenario
-    password = token_urlsafe(24)
+    password = token_urlsafe(6)
+    assert len(password) == 8
     body = {"nome": "Nova pessoa de teste", "login": "NOVA.PESSOA", "perfil": "ESTAGIARIO", "senha": password}
     assert client.post("/api/usuarios", json=body).status_code == 401
     assert login(client, "estagiario", passwords[1]).status_code == 200
     assert client.post("/api/usuarios", json=body).status_code == 403
     assert login(client, "titular", passwords[0]).status_code == 200
     author_id = client.get("/api/auth/me").json()["id"]
-    assert client.post("/api/usuarios", json={**body, "senha": "curta"}).status_code == 422
+    assert client.post("/api/usuarios", json={**body, "senha": password[:-1]}).status_code == 422
     assert client.post("/api/usuarios", json={**body, "perfil": "ADMIN"}).status_code == 422
     created = client.post("/api/usuarios", json=body)
     assert created.status_code == 201
