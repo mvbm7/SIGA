@@ -13,6 +13,8 @@ interface SectorSummary { id: number | null; nome: string; total: number }
 const route = useRoute()
 const session = useSession()
 const newSector = ref(false)
+const showLocations = ref(false)
+const locationError = ref('')
 const inSector = computed(() => route.name === 'sector-assets')
 const references = ref<References | null>(null)
 const filters = ref({ categoria_id: '', setor_id: '', predio_id: '', estado_conservacao: '' })
@@ -74,6 +76,12 @@ async function load(next = 1, apply = false) {
   }
 }
 
+async function reloadLocations() {
+  locationError.value = ''
+  try { references.value = await api<References>('/referencias') }
+  catch (issue) { locationError.value = (issue as Error).message }
+}
+
 async function sectorCreated(sector: Reference) {
   if (references.value) {
     references.value.setor_id = [...references.value.setor_id, sector]
@@ -86,6 +94,7 @@ async function sectorCreated(sector: Reference) {
 
 watch(() => route.fullPath, () => {
   newSector.value = false
+  showLocations.value = false
   if (!['assets', 'sector-assets'].includes(String(route.name))) return
   for (const key of Object.keys(filters.value) as (keyof typeof filters.value)[]) {
     const value = route.query[key]
@@ -105,6 +114,31 @@ watch(() => route.fullPath, () => {
       :aria-expanded="newSector" aria-controls="new-sector-form" @click="newSector = !newSector"><Plus :size="18" /> {{ newSector ? 'Fechar cadastro de setor' : 'Novo setor' }}</button>
   </div>
   <div v-if="!inSector && newSector" id="new-sector-form"><ReferenceForm kind="setor" @created="sectorCreated" /></div>
+  <template v-if="!inSector && references">
+    <button class="button secondary" type="button" :aria-expanded="showLocations"
+      :aria-controls="showLocations ? 'inventory-locations' : undefined" @click="showLocations = !showLocations">
+      <Building2 :size="18" aria-hidden="true" /> Prédios e salas
+    </button>
+    <section v-if="showLocations" id="inventory-locations" class="panel stack">
+      <h2>Prédios e salas</h2>
+      <p v-if="locationError" class="error" role="alert">{{ locationError }}</p>
+      <template v-if="session.user?.perfil === 'TITULAR'">
+        <ReferenceForm kind="prédio" @created="reloadLocations" />
+        <ReferenceForm v-if="references.predio_id.length" kind="sala"
+          :buildings="references.predio_id" @created="reloadLocations" />
+      </template>
+      <p v-if="!references.predio_id.length">Nenhum prédio cadastrado.</p>
+      <ul v-else>
+        <li v-for="building in references.predio_id" :key="building.id">
+          <strong>{{ building.nome }}</strong>
+          <ul v-if="references.sala_id.some(room => room.predio_id === building.id)">
+            <li v-for="room in references.sala_id.filter(room => room.predio_id === building.id)" :key="room.id">{{ room.nome }}</li>
+          </ul>
+          <span v-else> · Sem salas cadastradas</span>
+        </li>
+      </ul>
+    </section>
+  </template>
   <form class="panel filter-panel" @submit.prevent="load(1, true)">
     <div class="filter-grid">
       <label>Pesquisa<input v-model="search" maxlength="160" placeholder="Nome, patrimônio ou série"></label>

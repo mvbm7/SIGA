@@ -4,9 +4,12 @@ import { Plus } from '@lucide/vue'
 import { api } from '../services/api'
 import type { Reference } from '../types'
 
-const props = defineProps<{ kind: 'setor' | 'categoria' }>()
+const props = defineProps<{ kind: 'setor' | 'categoria' | 'prédio' | 'sala'; buildings?: Reference[] }>()
 const emit = defineEmits<{ created: [reference: Reference] }>()
 const name = ref('')
+const building = ref<number>()
+const labels = { setor: 'do setor', categoria: 'da categoria', prédio: 'do prédio', sala: 'da sala' }
+const endpoints = { setor: '/setores', categoria: '/categorias', prédio: '/predios', sala: '/salas' }
 const busy = ref(false)
 const error = ref('')
 const message = ref('')
@@ -21,11 +24,16 @@ async function create() {
   }
   busy.value = true
   try {
-    const item = await api<Reference>(props.kind === 'setor' ? '/setores' : '/categorias', { method: 'POST', body: JSON.stringify({ nome: name.value.trim() }) })
+    const item = await api<Reference>(endpoints[props.kind], {
+      method: 'POST', body: JSON.stringify({ nome: name.value.trim(), predio_id: props.kind === 'sala' ? building.value : undefined }),
+    })
     emit('created', item)
     name.value = ''
-    message.value = props.kind === 'setor' ? 'Setor cadastrado. Use o card para acessar seus bens.'
-      : 'Categoria criada e selecionada. Salve a ficha para vinculá-la ao bem.'
+    message.value = {
+      setor: 'Setor cadastrado. Use o card para acessar seus bens.',
+      categoria: 'Categoria criada e selecionada. Salve a ficha para vinculá-la ao bem.',
+      prédio: 'Prédio cadastrado.', sala: 'Sala cadastrada.',
+    }[props.kind]
   } catch (issue) {
     error.value = (issue as Error).message
   } finally {
@@ -38,7 +46,11 @@ async function create() {
   <form class="panel stack mb-5" :aria-label="'Cadastrar ' + kind" @submit.prevent="create">
     <h2>Cadastrar {{ kind }}</h2>
     <div class="sector-form-controls">
-      <label>Nome {{ kind === 'setor' ? 'do setor' : 'da categoria' }}<input v-model="name" maxlength="160" required></label>
+      <label>Nome {{ labels[kind] }}<input v-model="name" maxlength="160" required></label>
+      <label v-if="kind === 'sala'">Prédio<select v-model="building" required>
+        <option :value="undefined" disabled>Selecione o prédio</option>
+        <option v-for="item in buildings" :key="item.id" :value="item.id">{{ item.nome }}</option>
+      </select></label>
       <button class="button secondary" :disabled="busy"><Plus :size="16" /> {{ busy ? 'Cadastrando…' : 'Cadastrar ' + kind }}</button>
     </div>
     <p v-if="message" class="notice" role="status">{{ message }}</p>

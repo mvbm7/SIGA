@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .auth import CurrentUser, DB, require_origin
 from .models import Asset, Building, Category, History, Room, Sector
-from .schemas import AssetEdit, AssetInput, AssetRead, ShortText
+from .schemas import AssetEdit, AssetInput, AssetRead, ReferenceID, ShortText
 
 router = APIRouter()
 REFERENCES = {"categoria_id": Category, "predio_id": Building, "setor_id": Sector, "sala_id": Room}
@@ -37,12 +37,18 @@ class ReferenceInput(BaseModel):
     nome: ShortText
 
 
+class RoomInput(ReferenceInput):
+    predio_id: ReferenceID
+
+
 def create_reference(db, user, body, model, entity):
     if user.perfil != "TITULAR":
         raise HTTPException(403, f"O cadastro de {entity} é exclusivo do titular.")
     if "\0" in body.nome:
         raise HTTPException(422, "Informe um nome válido.")
-    reference = model(nome=body.nome)
+    if isinstance(body, RoomInput) and db.get(Building, body.predio_id) is None:
+        raise HTTPException(422, "Selecione um prédio cadastrado.")
+    reference = model(**body.model_dump())
     db.add(reference)
     try:
         db.commit()
@@ -50,8 +56,10 @@ def create_reference(db, user, body, model, entity):
         db.rollback()
         if getattr(exc.orig, "sqlstate", "") == "23505":
             raise HTTPException(409, "Já existe um registro com esse nome.") from None
+        if isinstance(body, RoomInput) and getattr(exc.orig, "sqlstate", "") == "23503":
+            raise HTTPException(422, "Selecione um prédio cadastrado.") from None
         raise
-    return {"id": reference.id, "nome": reference.nome}
+    return {"id": reference.id, **body.model_dump()}
 
 
 @router.post("/setores", status_code=201, dependencies=[Depends(require_origin)])
@@ -62,6 +70,16 @@ def create_sector(body: ReferenceInput, db: DB, user: CurrentUser):
 @router.post("/categorias", status_code=201, dependencies=[Depends(require_origin)])
 def create_category(body: ReferenceInput, db: DB, user: CurrentUser):
     return create_reference(db, user, body, Category, "categorias")
+
+
+@router.post("/predios", status_code=201, dependencies=[Depends(require_origin)])
+def create_building(body: ReferenceInput, db: DB, user: CurrentUser):
+    return create_reference(db, user, body, Building, "prédios")
+
+
+@router.post("/salas", status_code=201, dependencies=[Depends(require_origin)])
+def create_room(body: RoomInput, db: DB, user: CurrentUser):
+    return create_reference(db, user, body, Room, "salas")
 
 
 def search_filters(q, categoria_id, setor_id, predio_id, estado_conservacao):
