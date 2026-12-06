@@ -268,7 +268,7 @@ def test_upload_requires_references_previews_and_imports_atomically(client, scen
         building_id = building.id
     params = {"categoria_id": payload["categoria_id"], "predio_id": building_id, "setor_id": payload["setor_id"], "formato": "csv"}
     url = "/api/importacoes/bens"
-    csv = b"numero_patrimonio;nome\n000987;Equipamento\n"
+    csv = b"numero_patrimonio;nome;fabricante\n000987;Equipamento;   \n"
     assert client.post(url, params={k: v for k, v in params.items() if k != "predio_id"}, content=csv).status_code == 422
     assert client.post(url, params={**params, "setor_id": 100000}, content=csv).status_code == 422
     preview = client.post(url, params=params, content=csv).json()
@@ -276,7 +276,15 @@ def test_upload_requires_references_previews_and_imports_atomically(client, scen
     assert client.get("/api/bens", params={"q": "000987"}).json()["total"] == 0
     invalid = csv + b"000987;Duplicado\n"
     assert client.post(url, params={**params, "confirmar": True}, content=invalid).status_code == 409
-    assert client.post(url, params={**params, "confirmar": True}, content=csv).json()["importados"] == 1
+    confirmed = client.post(url, params={**params, "confirmar": True}, content=csv).json()
+    assert confirmed["importados"] == 1
+    assert confirmed["itens"][0]["campos_vazios"] == 10
+    asset_url = f"/api/bens/{confirmed['itens'][0]['id']}"
+    asset = client.get(asset_url).json()
+    assert asset["fabricante"] is None
+    edited = {**{key: value for key, value in asset.items() if key not in {"id", "criado_em", "atualizado_em"}},
+              "fabricante": "Fabricante fictício"}
+    assert client.put(asset_url, json=edited).json()["fabricante"] == "Fabricante fictício"
     assert client.post(url, params={**params, "confirmar": True}, content=csv).status_code == 409
     book = Workbook()
     book.active.append(["numero_patrimonio", "nome"])
@@ -309,7 +317,7 @@ def test_upload_can_map_custom_headers(client, scenario):
     assert client.post(url, params={**params, "mapeamento": '["nome","nome",""]'}, content=data).status_code == 422
     params["mapeamento"] = '["nome","numero_patrimonio",""]'
     preview = client.post(url, params=params, content=data).json()
-    assert preview["itens"] == [{"linha": 2, "numero": "000989", "nome": "Mesa"}]
+    assert preview["itens"] == [{"linha": 2, "numero": "000989", "nome": "Mesa", "campos_vazios": 10}]
     assert client.post(url, params={**params, "confirmar": True}, content=data).json()["importados"] == 1
 
 

@@ -219,3 +219,15 @@ tbody tr:focus-within { background: var(--subtle); }
 }
 
 .sector-card-action { align-self: flex-start; }
+
+.overview-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-gap); }
+.overview-layout > section:first-child { flex: 2 1 480px; }
+.overview-layout > section:last-child { flex: 1 1 300px; }
+.overview-list { margin: 0; padding: 0; }
+.overview-list li + li { border-top: 1px solid var(--border); }
+.overview-link { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-radius: var(--small-radius); overflow-wrap: anywhere; }
+.overview-link:hover { background-color: var(--subtle); }
+.overview-link > span { flex: 1; min-width: 0; }
+.overview-link small { display: block; }
+.overview-link time { color: var(--muted); white-space: nowrap; }
+.overview-link svg { flex: none; }

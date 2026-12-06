@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from siga.config import database_url, demo, engine, origin
 from siga.auth import password_hash
 from siga.demo import add_demo
-from siga.models import Asset, History, LoginSession
+from siga.models import Asset, Category, History, LoginSession
 
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 
@@ -109,13 +109,12 @@ def run_flow(client, passwords, sector_id, baseline):
             fill("input[autocomplete=username]", "estagiario.demo")
             fill("input[type=password]", passwords[1])
             click("form button")
-            body_mentions("Total de patrimônios")
-            find(".metric strong")
+            body_mentions("Bens cadastrados recentemente")
             click("[aria-label='Ativar tema escuro']")
             assert script("return document.documentElement.dataset.theme") == "dark"
-            accessibility("indicadores no tema escuro")
+            accessibility("visão geral no tema escuro")
             call("POST", "/refresh", {})
-            find(".metric strong")
+            body_mentions("Bens cadastrados recentemente")
             assert script("return document.documentElement.dataset.theme") == "dark"
             click("[aria-label='Ativar tema claro']")
             click("a[href='/patrimonios']")
@@ -135,6 +134,8 @@ def run_flow(client, passwords, sector_id, baseline):
             body_mentions("Alterações salvas.")
             body_mentions("30,75")
             call("POST", "/url", {"url": origin + "/"})
+            body_mentions("Patrimônio do teste de navegador")
+            click("main a[href='/relatorios']")
             body_mentions(format(baseline + Decimal("30.75"), ",.2f").translate(str.maketrans(".,", ",.")))
             find(".chart svg")
             assert script("return document.querySelectorAll('.chart svg').length") >= 5
@@ -148,7 +149,7 @@ def run_flow(client, passwords, sector_id, baseline):
             fill("input[autocomplete=username]", "titular.demo")
             fill("input[type=password]", passwords[0])
             click("form button")
-            body_mentions("Total de patrimônios")
+            body_mentions("Bens cadastrados recentemente")
             click("a[href='/patrimonios']")
             button("Prédios e salas")
             fill("form[aria-label='Cadastrar prédio'] input", "Prédio do navegador")
@@ -167,11 +168,42 @@ def run_flow(client, passwords, sector_id, baseline):
             assert script("return document.documentElement.scrollWidth <= innerWidth")
             accessibility("prédios e salas em tela estreita")
             call("POST", "/goog/cdp/execute", {"cmd": "Emulation.clearDeviceMetricsOverride", "params": {}})
+            click("nav a[href='/']")
+            click("a[href='/patrimonios/novo?modo=planilha']")
+            body_mentions("Arquivo da planilha")
+            script("""const all = document.querySelectorAll('#import-title + p + .form-grid select');
+                for (const select of all) {
+                    select.selectedIndex = 1;
+                    select.dispatchEvent(new Event('change', {bubbles: true}));
+                }""")
+            imported_number = "PLAN" + token_urlsafe(6)
+            script(r"""const transfer = new DataTransfer();
+                transfer.items.add(new File(['numero_patrimonio;nome;fabricante\n' + arguments[0] +
+                    ';Bem da planilha;   \n'], 'bens.csv', {type: 'text/csv'}));
+                const input = document.querySelector('input[type=file]');
+                input.files = transfer.files;
+                input.dispatchEvent(new Event('change', {bubbles: true}));""", imported_number)
+            button("Ler colunas")
+            button("Gerar prévia")
+            body_mentions("1 bem válido")
+            button("Confirmar importação")
+            body_mentions("1 bem cadastrado com histórico")
+            click("main a[href$='/editar']")
+            body_mentions(imported_number)
+            assert script("""return [...document.querySelectorAll('form label')].some(label =>
+                label.textContent.trim() === 'Fabricante' && label.querySelector('input').value === '')""")
+            script("""const field = [...document.querySelectorAll('form label')].find(label =>
+                label.textContent.trim() === 'Fabricante').querySelector('input');
+                field.value = 'Fabricante fictício';
+                field.dispatchEvent(new Event('input', {bubbles: true}));""")
+            click("form button.primary")
+            body_mentions("Fabricante fictício")
             click("a[href='/auditoria']")
             button("Abrir sessão")
             fill("input[placeholder='Nome, patrimônio ou série']", number)
             button("Buscar")
-            body_mentions(number)
+            wait_for(lambda: script("""const options = [...document.querySelectorAll('.audit-checkbox')];
+                return options.length === 1 && options[0].textContent.includes(arguments[0]);""", number))
             click("input[type=checkbox]")
             fill("input[maxlength='160']:not([placeholder])", "Auditoria de navegador")
             button("Confirmar abertura")
@@ -195,6 +227,8 @@ def main():
     passwords = [token_urlsafe(24), token_urlsafe(24)]
     with Session(engine) as db:
         users, sector = add_demo(db, passwords)
+        if db.scalar(select(Category.id).limit(1)) is None:
+            db.add(Category(nome="Categoria do navegador"))
         baseline = db.scalar(select(func.coalesce(func.sum(Asset.valor_aquisicao), 0)))
         for user, password in zip(users, passwords, strict=True):
             user.senha_hash = password_hash(password)

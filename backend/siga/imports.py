@@ -22,6 +22,7 @@ router = APIRouter(prefix="/importacoes", dependencies=[Depends(require_origin)]
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 500
 HEADERS = set(AssetInput.model_fields) - {"categoria_id", "predio_id", "setor_id", "sala_id"}
+REQUIRED_FIELDS = {"numero_patrimonio", "nome"}
 
 
 async def file_bytes(request):
@@ -90,7 +91,7 @@ def parse(data, extension, defaults, mapping=None, columns_only=False):
                 return {"colunas": labels, "mapeamento": mapped_fields(labels, None)}
             header = mapped_fields(labels, mapping)
             named = [key for key in header if key]
-            if not {"numero_patrimonio", "nome"} <= set(named) or len(named) != len(set(named)):
+            if not REQUIRED_FIELDS <= set(named) or len(named) != len(set(named)):
                 raise HTTPException(422, "Mapeie número patrimonial e nome. Cada campo pode ser usado uma vez.")
             for line, values in enumerate(rows, 2):
                 if line > MAX_ROWS + 1:
@@ -99,6 +100,8 @@ def parse(data, extension, defaults, mapping=None, columns_only=False):
                     continue
                 payload = dict(defaults)
                 for key, value in zip(header, values):
+                    if isinstance(value, str):
+                        value = value.strip()
                     if key in HEADERS and value is not None and value != "":
                         if isinstance(value, datetime):
                             value = value.date()
@@ -154,15 +157,17 @@ def process_upload(db, user, data, formato, categoria_id, predio_id, setor_id, c
         if asset.numero_patrimonio in existing:
             errors.append({"linha": line, "mensagem": "Número patrimonial já cadastrado."})
         else:
-            preview.append({"linha": line, "numero": asset.numero_patrimonio, "nome": asset.nome})
+            preview.append({"linha": line, "numero": asset.numero_patrimonio, "nome": asset.nome,
+                            "campos_vazios": sum(value is None for value in asset.model_dump().values())})
     if confirmar:
         if errors:
             raise HTTPException(409, "Corrija os erros da planilha e gere uma nova prévia.")
         batch = ImportBatch(autor_id=user.id, quantidade=len(assets))
         db.add(batch)
         db.flush()
-        for _, asset in assets:
-            save_asset(db, user, asset, commit=False, batch_id=batch.id)
+        for item, (_, asset) in zip(preview, assets, strict=True):
+            saved = save_asset(db, user, asset, commit=False, batch_id=batch.id)
+            item["id"] = saved.id
         db.commit()
     return {"itens": preview, "erros": sorted(errors, key=lambda error: error["linha"]),
             "importados": len(assets) if confirmar else 0}

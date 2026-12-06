@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import { useSession } from './stores/session'
 import Dashboard from './pages/Dashboard.vue'
+import Overview from './pages/Overview.vue'
 import Assets from './pages/Assets.vue'
 import AssetPage from './pages/AssetPage.vue'
 import Login from './pages/Login.vue'
@@ -15,7 +16,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
     history,
     routes: [
       { path: '/entrar', name: 'login', component: Login },
-      { path: '/', name: 'dashboard', component: Dashboard },
+      { path: '/', name: 'dashboard', component: Overview },
       { path: '/patrimonios', name: 'assets', component: Assets },
       { path: '/patrimonios/setor/:setor', name: 'sector-assets', component: Assets },
       { path: '/patrimonios/novo', name: 'create', component: AssetPage },

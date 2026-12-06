@@ -6,6 +6,7 @@ import { makeRouter } from './router'
 import { useTheme } from './stores/theme'
 import Login from './pages/Login.vue'
 import Dashboard from './pages/Dashboard.vue'
+import Overview from './pages/Overview.vue'
 import AssetPage from './pages/AssetPage.vue'
 import Assets from './pages/Assets.vue'
 import ReferenceForm from './components/ReferenceForm.vue'
@@ -84,12 +85,26 @@ describe('Interface SIGA', () => {
     const { global } = await setup()
     const wrapper = mount(Dashboard, { global: { ...global, stubs: { ChartPanel: true } } })
     await flushPromises()
-    expect(wrapper.text()).toContain('Visão geral')
+    expect(wrapper.text()).toContain('Relatórios e indicadores')
     expect(wrapper.text()).toContain('Não informado')
     fetchMock.mockResolvedValueOnce(await answer({ detail: 'Falha ao buscar indicadores.' }, 503))
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.get('[role=alert]').text()).toContain('Falha ao buscar indicadores')
+    wrapper.unmount()
+  })
+
+  it('mostra bens recentes e atalhos na visão geral', async () => {
+    fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user) : answer({
+      total: 1, itens: [{ id: 31, nome: 'Computador', numero_patrimonio: '00005', criado_em: '2026-12-06T12:00:00Z' }],
+    }))
+    const { global } = await setup('/')
+    const wrapper = mount(Overview, { global })
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Visão geral')
+    expect(wrapper.get('a[href="/patrimonios/31"]').text()).toContain('Computador')
+    expect(wrapper.get('a[href="/patrimonios/novo?modo=planilha"]').text()).toContain('Importar planilha')
+    expect(wrapper.find('form').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -243,7 +258,11 @@ it('cadastra um setor na lista, mostra seu card vazio e abre a ficha com o setor
   const page = mount(AssetPage, { global })
   await flushPromises()
   const selects = page.findAll('select')
-  expect(selects.filter(select => select.element.value === '12')).toHaveLength(2)
+  expect(selects.filter(select => select.element.value === '12')).toHaveLength(1)
+  await router.push({ name: 'create', query: { setor: '12', modo: 'planilha' } })
+  await flushPromises()
+  expect(page.findAll('select').filter(select => select.element.value === '12')).toHaveLength(1)
+  expect(page.find('input[type=file]').exists()).toBe(true)
   page.unmount()
 })
 

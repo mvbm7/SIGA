@@ -31,6 +31,7 @@ const simpleFields = ['fabricante', 'modelo', 'numero_serie', 'estado_conservaca
 const referenceFields = ['categoria_id', 'predio_id', 'setor_id', 'sala_id'] as const
 const view = computed(() => route.name === 'detail')
 const create = computed(() => route.name === 'create')
+const spreadsheetMode = computed(() => create.value && route.query.modo === 'planilha')
 const title = computed(() => create.value ? 'Cadastro de bens' : view.value ? 'Ficha patrimonial' : 'Editar patrimônio')
 const initialSector = computed(() => {
   const sector = route.query.setor
@@ -124,13 +125,18 @@ async function submit() {
   <div class="page-heading"><div><h1>{{ title }}</h1><p v-if="record">{{ record.numero_patrimonio }} · {{ record.nome }}</p></div>
     <RouterLink v-if="view && canWrite && record" class="button primary" :to="'/patrimonios/' + record.id + '/editar'"><Pencil :size="17" /> Editar ficha</RouterLink>
   </div>
-  <p v-if="create && references" class="back-link"><a href="#import-title">Ir para importação de planilha</a></p>
+  <nav v-if="create && references" class="actions mb-5" aria-label="Modo de cadastro">
+    <RouterLink class="button" :class="spreadsheetMode ? 'secondary' : 'primary'" :aria-current="!spreadsheetMode ? 'page' : undefined"
+      :to="{ name: 'create', query: { setor: initialSector || undefined } }">Preencher ficha</RouterLink>
+    <RouterLink class="button" :class="spreadsheetMode ? 'primary' : 'secondary'" :aria-current="spreadsheetMode ? 'page' : undefined"
+      :to="{ name: 'create', query: { setor: initialSector || undefined, modo: 'planilha' } }">Importar planilha</RouterLink>
+  </nav>
   <p v-if="route.query.salvo" class="notice" role="status">{{ route.query.salvo === 'novo' ? 'Patrimônio cadastrado.' : 'Alterações salvas.' }}</p>
   <p v-if="error" class="error" role="alert">{{ error }}<span v-if="invalid.length"> {{ invalid.map(key => fields[key as keyof AssetInput] ?? key).join(', ') }}.</span></p>
   <ReferenceForm kind="categoria" v-if="route.name === 'edit' && record && record.categoria_id === null && !loading && session.user?.perfil === 'TITULAR'" @created="addCategory" />
   <p v-if="loading" class="panel empty" role="status">Carregando ficha…</p>
   <dl v-else-if="view && record" class="panel form-grid detail-grid"><div v-for="key in fieldKeys" :key="key"><dt>{{ fields[key] }}</dt><dd>{{ display(key) }}</dd></div><RouterLink class="back-link" :to="{ name: 'history', query: { bem: record.id } }">Ver histórico desta ficha</RouterLink></dl>
-  <form v-else-if="!view && canWrite" class="panel stack" @submit.prevent="submit">
+  <form v-else-if="!view && canWrite && !spreadsheetMode" class="panel stack" @submit.prevent="submit">
     <div class="form-grid">
       <label>Número de patrimônio<input v-model="form.numero_patrimonio" required maxlength="80"></label>
       <label>Nome<input v-model="form.nome" required maxlength="160"></label>
@@ -147,6 +153,6 @@ async function submit() {
     </div>
     <div class="actions"><RouterLink class="button secondary" :to="record ? '/patrimonios/' + record.id : '/patrimonios'">Cancelar</RouterLink><button class="button primary" :disabled="saving"><Save :size="17" /> {{ saving ? 'Salvando…' : 'Salvar patrimônio' }}</button></div>
   </form>
-  <p v-else-if="!view && !error" class="panel empty">Escrita indisponível para este setor.</p>
-  <div v-if="create && references && !loading" class="mt-5"><AssetImport :references="references" :initial-sector="initialSector" /></div>
+  <p v-else-if="!view && !error && !spreadsheetMode" class="panel empty">Escrita indisponível para este setor.</p>
+  <div v-if="spreadsheetMode && references && !loading" class="mt-5"><AssetImport :references="references" :initial-sector="initialSector" /></div>
 </template>

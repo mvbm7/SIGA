@@ -3,8 +3,9 @@ import { computed, ref, watch } from 'vue'
 import { api, query } from '../services/api'
 import type { References } from '../types'
 
+interface ImportItem { linha: number; numero: string; nome: string; campos_vazios: number; id?: number }
 interface Preview {
-  itens: { linha: number; numero: string; nome: string }[]
+  itens: ImportItem[]
   erros: { linha: number; mensagem: string }[]
   importados: number
 }
@@ -27,7 +28,7 @@ const errorReport = computed(() => 'data:text/csv;charset=utf-8,' + encodeURICom
   (result.value?.erros ?? []).map(issue => issue.linha + ';"' + issue.mensagem.replaceAll('"', '""') + '"').join('\n')))
 const busy = ref(false)
 const error = ref('')
-const count = ref(0)
+const imported = ref<ImportItem[]>([])
 const ready = computed(() => Object.values(defaults.value).every(Boolean))
 const fields = { categoria_id: 'Categoria', predio_id: 'Prédio', setor_id: 'Setor' }
 const keys = Object.keys(fields) as (keyof typeof fields)[]
@@ -37,13 +38,13 @@ function resetMapping() {
   mapping.value = []
   result.value = undefined
 }
-watch(defaults, () => { file.value = undefined; resetMapping(); error.value = ''; count.value = 0 }, { deep: true })
+watch(defaults, () => { file.value = undefined; resetMapping(); error.value = ''; imported.value = [] }, { deep: true })
 watch(mapping, () => { result.value = undefined }, { deep: true })
 function choose(event: Event) {
   const input = event.target as HTMLInputElement
   file.value = input.files?.[0]
   resetMapping()
-  count.value = 0
+  imported.value = []
   error.value = ''
   input.value = ''
 }
@@ -65,7 +66,7 @@ async function send(mode: 'columns' | 'preview' | 'confirm') {
     }
     result.value = await api<Preview>(path, options)
     if (mode === 'confirm') {
-      count.value = result.value.importados
+      imported.value = result.value.itens
       file.value = undefined
       resetMapping()
     }
@@ -79,7 +80,7 @@ async function send(mode: 'columns' | 'preview' | 'confirm') {
 <template>
   <section class="panel stack" aria-labelledby="import-title">
     <h2 id="import-title">Importar planilha</h2>
-    <p>Selecione a categoria, o prédio e o setor que serão usados para todos os bens do arquivo.</p>
+    <p>Envie uma planilha que você já tem. Escolha a categoria, o prédio e o setor para o lote. Os campos opcionais vazios podem ser preenchidos depois na ficha.</p>
     <div class="form-grid">
       <label v-for="key in keys" :key="key">{{ fields[key] }}
         <select v-model="defaults[key]" :disabled="busy">
@@ -108,13 +109,23 @@ async function send(mode: 'columns' | 'preview' | 'confirm') {
     </fieldset>
     <p v-if="busy" role="status">Processando planilha…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-if="count" class="notice" role="status">{{ count }} bens cadastrados com histórico.</p>
+    <template v-if="imported.length">
+      <p class="notice" role="status">{{ imported.length }} {{ imported.length === 1 ? 'bem cadastrado' : 'bens cadastrados' }} com histórico.</p>
+      <ul class="overview-list">
+        <li v-for="item in imported" :key="item.id">
+          <RouterLink class="overview-link" :to="{ name: 'edit', params: { id: item.id } }">
+            <span><strong>{{ item.nome }}</strong><small>{{ item.numero }} · {{ item.campos_vazios }} campos em branco</small></span>
+            {{ item.campos_vazios ? 'Completar ficha' : 'Editar ficha' }}
+          </RouterLink>
+        </li>
+      </ul>
+    </template>
     <template v-if="result">
-      <p>{{ result.itens.length }} bens válidos · {{ result.erros.length }} linhas com erro</p>
+      <p>{{ result.itens.length }} {{ result.itens.length === 1 ? 'bem válido' : 'bens válidos' }} · {{ result.erros.length }} {{ result.erros.length === 1 ? 'linha com erro' : 'linhas com erro' }}</p>
       <p v-if="result.erros.length"><a :href="errorReport" download="erros-importacao.csv">Baixar relatório de erros</a></p>
       <ul v-if="result.erros.length" class="error"><li v-for="issue in result.erros" :key="issue.linha">Linha {{ issue.linha }} · {{ issue.mensagem }}</li></ul>
-      <div v-if="result.itens.length" class="table-wrap"><table><thead><tr><th scope="col">Linha</th><th scope="col">Patrimônio</th><th scope="col">Nome</th></tr></thead>
-        <tbody><tr v-for="item in result.itens" :key="item.linha"><td>{{ item.linha }}</td><td>{{ item.numero }}</td><td>{{ item.nome }}</td></tr></tbody></table></div>
+      <div v-if="result.itens.length" class="table-wrap"><table><thead><tr><th scope="col">Linha</th><th scope="col">Patrimônio</th><th scope="col">Nome</th><th scope="col">Campos em branco</th></tr></thead>
+        <tbody><tr v-for="item in result.itens" :key="item.linha"><td>{{ item.linha }}</td><td>{{ item.numero }}</td><td>{{ item.nome }}</td><td>{{ item.campos_vazios }}</td></tr></tbody></table></div>
       <button class="button primary" type="button" :disabled="busy || !!result.erros.length" @click="send('confirm')">Confirmar importação</button>
     </template>
   </section>

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
 import { Archive, Banknote, Building2, Layers3, SlidersHorizontal } from '@lucide/vue'
 import AssetFilters from '../components/AssetFilters.vue'
 import ChartPanel from '../components/ChartPanel.vue'
@@ -8,8 +7,6 @@ import { api, query } from '../services/api'
 import { money, number } from '../services/format'
 import type { Dashboard, Point, References, TeamMonth } from '../types'
 
-const route = useRoute()
-const isReport = computed(() => route.name === 'reports')
 const activityMetrics = {
   cadastros: 'Cadastros', edicoes: 'Edições', planilhas: 'Planilhas confirmadas',
   bens_importados: 'Bens importados', conferencias: 'Conferências',
@@ -58,11 +55,12 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="page-heading"><div><h1>{{ isReport ? 'Relatórios e indicadores' : 'Visão geral' }}</h1><p>Indicadores do patrimônio institucional.</p></div>
-    <div v-if="isReport && data && !loading" class="report-actions">
+  <div class="page-heading"><div><h1>Relatórios e indicadores</h1><p>Indicadores do patrimônio institucional.</p></div>
+    <div v-if="data && !loading" class="report-actions">
       <a class="button secondary" :href="'/api/relatorios/patrimonio/pdf?' + reportQuery">Baixar PDF</a>
       <a class="button primary" :href="'/api/relatorios/patrimonio/xlsx?' + reportQuery">Baixar Excel</a>
-    </div><RouterLink v-else class="button secondary" to="/patrimonios"><Archive :size="17" /> Ver patrimônios</RouterLink></div>
+    </div>
+  </div>
   <form class="panel filter-panel" @submit.prevent="load">
     <AssetFilters v-model="filters" :references="references" />
     <button class="button secondary" :disabled="loading"><SlidersHorizontal :size="16" /> Aplicar filtros</button>
