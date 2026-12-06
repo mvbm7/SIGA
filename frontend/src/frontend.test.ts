@@ -167,6 +167,36 @@ describe('Histórico e auditoria', () => {
     expect(wrapper.text()).toContain('Conferência de teste')
     wrapper.unmount()
   })
+
+  it('combina prédio e setor e preserva bens selecionados ao paginar', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.endsWith('/me')) return answer({ ...user, perfil: 'TITULAR' })
+      if (url.endsWith('/referencias')) return answer({ ...references, predio_id: [{ id: 2, nome: 'Bloco A' }] })
+      if (!url.startsWith('/api/bens?')) return answer({ itens: [], total: 0 })
+      const params = new URLSearchParams(url.split('?')[1])
+      if (params.get('pagina') === '2') return answer({ itens: [{ id: 2, nome: 'Cadeira', numero_patrimonio: '002' }], total: 31 })
+      return answer({ itens: [{ id: 1, nome: 'Microscópio', numero_patrimonio: '001' }], total: 31 })
+    })
+    const { global } = await setup('/auditoria')
+    const wrapper = mount(Audit, { global })
+    await flushPromises()
+    await wrapper.get('.page-heading button').trigger('click')
+    await flushPromises()
+    const [building, sector] = wrapper.findAll('select')
+    await building.setValue('2')
+    await sector.setValue('4')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toContain('predio_id=2&setor_id=4&pagina=1')
+    await wrapper.get('input[type=checkbox]').setValue(true)
+    await wrapper.get('.audit-setup .pagination button:last-child').trigger('click')
+    await flushPromises()
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toContain('predio_id=2&setor_id=4&pagina=2')
+    expect(wrapper.get('.audit-asset-list').text()).toContain('Cadeira')
+    expect(wrapper.findAll('form')[1].text()).toContain('Microscópio')
+    wrapper.unmount()
+  })
+
 })
 
 it('libera a seleção do arquivo somente com categoria, prédio e setor', async () => {

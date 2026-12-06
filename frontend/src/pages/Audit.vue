@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, query } from '../services/api'
 import { useSession } from '../stores/session'
-import type { Asset } from '../types'
+import type { Asset, References } from '../types'
 
 interface Session { id: number; titulo: string; status: string; titular_id: number; encerrada_em: string | null }
 interface Approval { autor_id: number; aprovada_em: string }
@@ -15,7 +15,12 @@ const page = ref(1)
 const current = ref<(Session & { itens: Item[]; inspecao: Approval | null })>()
 const setup = ref(false)
 const title = ref('')
-const search = ref('')
+const references = ref<References>()
+const filters = ref({ q: '', predio_id: '', setor_id: '' })
+const appliedFilters = ref({ ...filters.value })
+const assetPage = ref(1)
+const assetTotal = ref(0)
+const assetLimit = 30
 const assets = ref<Asset[]>([])
 const selected = ref<Asset[]>([])
 const editing = ref<Item>()
@@ -49,9 +54,20 @@ async function detail(id: number) {
   editing.value = undefined
   incomplete.value = false
 }
-async function find() {
-  const data = await api<{ itens: Asset[] }>('/bens?' + query({ q: search.value, limite: 30 }))
+async function find(next = 1, apply = true) {
+  const requested = apply ? { ...filters.value } : appliedFilters.value
+  const data = await api<{ itens: Asset[]; total: number }>('/bens?' + query({
+    ...requested, pagina: next, limite: assetLimit,
+  }))
+  appliedFilters.value = requested
   assets.value = data.itens
+  assetTotal.value = data.total
+  assetPage.value = next
+}
+async function startSetup() {
+  references.value ??= await api<References>('/referencias')
+  await find()
+  setup.value = true
 }
 function toggle(asset: Asset) {
   if (selected.value.some(item => item.id === asset.id)) selected.value = selected.value.filter(item => item.id !== asset.id)
@@ -102,14 +118,24 @@ onMounted(() => load())
 
 <template>
   <div class="page-heading"><div><h1>Auditoria patrimonial</h1><p>Abertura, conferência e encerramento de sessões.</p></div>
-    <button v-if="!current && !setup" class="button primary" :disabled="busy" @click="setup = true; run(find)">Abrir sessão</button>
+    <button v-if="!current && !setup" class="button primary" :disabled="busy" @click="run(startSetup)">Abrir sessão</button>
     <button v-else class="button secondary" :disabled="busy" @click="load()">Voltar às sessões</button>
   </div>
   <p v-if="error" class="error" role="alert">{{ error }}</p>
   <p v-if="busy" role="status">Processando…</p>
   <div v-if="setup" class="audit-setup">
     <form class="panel stack" @submit.prevent="run(find)">
-      <label>Buscar bens para a conferência<input v-model="search" maxlength="160" placeholder="Nome, patrimônio ou série"></label>
+      <label>Buscar bens para a conferência<input v-model="filters.q" :disabled="busy" maxlength="160" placeholder="Nome, patrimônio ou série"></label>
+      <div class="form-grid">
+        <label>Prédio<select v-model="filters.predio_id" :disabled="busy">
+          <option value="">Todos os prédios</option>
+          <option v-for="building in references?.predio_id" :key="building.id" :value="String(building.id)">{{ building.nome }}</option>
+        </select></label>
+        <label>Setor<select v-model="filters.setor_id" :disabled="busy">
+          <option value="">Todos os setores</option>
+          <option v-for="sector in references?.setor_id" :key="sector.id" :value="String(sector.id)">{{ sector.nome }}</option>
+        </select></label>
+      </div>
       <button class="button secondary" :disabled="busy">Buscar</button>
       <div v-if="assets.length" class="audit-asset-list">
         <label v-for="asset in assets" :key="asset.id" class="audit-checkbox">
@@ -118,6 +144,13 @@ onMounted(() => load())
         </label>
       </div>
       <p v-else>Nenhum bem encontrado.</p>
+      <div v-if="assetTotal > assetLimit" class="pagination">
+        <button type="button" class="button secondary" :disabled="busy || assetPage === 1"
+          @click="run(() => find(assetPage - 1, false))">Anterior</button>
+        <span>Página {{ assetPage }} de {{ Math.ceil(assetTotal / assetLimit) }}</span>
+        <button type="button" class="button secondary" :disabled="busy || assetPage * assetLimit >= assetTotal"
+          @click="run(() => find(assetPage + 1, false))">Próxima</button>
+      </div>
     </form>
     <form class="panel stack" @submit.prevent="run(open)">
       <label>Título da sessão<input v-model="title" maxlength="160" required></label>
