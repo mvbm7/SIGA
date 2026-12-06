@@ -1,0 +1,290 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory } from 'vue-router'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeRouter } from './router'
+import { useTheme } from './stores/theme'
+import Login from './pages/Login.vue'
+import Dashboard from './pages/Dashboard.vue'
+import AssetPage from './pages/AssetPage.vue'
+import Assets from './pages/Assets.vue'
+import ReferenceForm from './components/ReferenceForm.vue'
+import History from './pages/History.vue'
+import Audit from './pages/Audit.vue'
+import AssetImport from './components/AssetImport.vue'
+import Spreadsheets from './pages/Spreadsheets.vue'
+import ChartPanel from './components/ChartPanel.vue'
+
+const references = {
+  categoria_id: [], predio_id: [], setor_id: [{ id: 4, nome: 'Laboratório' }],
+  sala_id: [], estados: [], setores_escrita: [4],
+}
+const user = { id: 1, nome: 'Usuário fictício', perfil: 'ESTAGIARIO', demonstracao: true }
+const data = { total: 0, valor_aquisicao: null, sem_valor: 0, categorias: 0, setores: 0,
+  distribuicoes: { categorias: [], setores: [], predios: [], conservacao: [] }, evolucao: [] }
+const fetchMock = vi.fn()
+const answer = (data: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(data), {
+  status, headers: { 'Content-Type': 'application/json' },
+}))
+
+beforeEach(() => {
+  fetchMock.mockReset()
+  vi.stubGlobal('fetch', fetchMock)
+  localStorage.clear()
+})
+
+async function setup(path = '/') {
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const router = makeRouter(createMemoryHistory())
+  await router.push(path)
+  return { router, global: { plugins: [pinia, router] } }
+}
+
+describe('Interface SIGA', () => {
+  it('protege rotas e envia as credenciais pelo serviço de login', async () => {
+    fetchMock.mockResolvedValueOnce(await answer({ detail: 'Entre novamente.' }, 401))
+    const { router, global } = await setup('/patrimonios')
+    expect(router.currentRoute.value.path).toBe('/entrar')
+    const wrapper = mount(Login, { global })
+    await wrapper.get('input[autocomplete=username]').setValue('estagiario.demo')
+    await wrapper.get('input[type=password]').setValue('senha-ficticia')
+    fetchMock.mockResolvedValueOnce(await answer(user))
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/login')
+    expect(router.currentRoute.value.path).toBe('/')
+    wrapper.unmount()
+  })
+
+  it('apresenta erro de autenticação ao usuário', async () => {
+    const { global } = await setup('/entrar')
+    fetchMock.mockResolvedValueOnce(await answer({ detail: 'Login ou senha inválidos.' }, 401))
+    const wrapper = mount(Login, { global })
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('Login ou senha inválidos')
+    wrapper.unmount()
+  })
+
+  it('persiste a alternância de tema', () => {
+    setActivePinia(createPinia())
+    const theme = useTheme()
+    theme.toggle()
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    setActivePinia(createPinia())
+    expect(useTheme().dark).toBe(true)
+  })
+
+  it('renderiza os indicadores vazios e apresenta falha da API', async () => {
+    fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
+      : url.endsWith('/referencias') ? answer(references) : answer(data))
+    const { global } = await setup()
+    const wrapper = mount(Dashboard, { global: { ...global, stubs: { ChartPanel: true } } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Visão geral')
+    expect(wrapper.text()).toContain('Não informado')
+    fetchMock.mockResolvedValueOnce(await answer({ detail: 'Falha ao buscar indicadores.' }, 503))
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[role=alert]').text()).toContain('Falha ao buscar indicadores')
+    wrapper.unmount()
+  })
+
+  it('envia os campos do formulário preservando zeros e valor decimal', async () => {
+    fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
+      : url.endsWith('/referencias') ? answer(references) : answer({ id: 31, numero_patrimonio: '00005' }))
+    const { global, router } = await setup('/patrimonios/novo')
+    const wrapper = mount(AssetPage, { global })
+    await flushPromises()
+    const inputs = wrapper.findAll('input')
+    await inputs[0].setValue('00005')
+    await inputs[1].setValue('Computador')
+    await wrapper.findAll('select')[2].setValue('4')
+    await wrapper.get('[inputmode=decimal]').setValue('15,90')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const request = fetchMock.mock.calls.find(([url, options]) => url === '/api/bens' && options.method === 'POST')
+    expect(JSON.parse(request?.[1].body)).toMatchObject({
+      numero_patrimonio: '00005', nome: 'Computador', valor_aquisicao: '15.90', setor_id: 4,
+    })
+    expect(router.currentRoute.value.path).toBe('/patrimonios/31')
+    wrapper.unmount()
+  })
+})
+
+describe('Histórico e auditoria', () => {
+  it('mostra autoria, ação e data e oculta exportação sem autorização', async () => {
+    fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user) : answer({
+      total: 1, exportacao_disponivel: false,
+      itens: [{ id: 1, bem_id: 2, autor: 'Autor de teste', acao: 'Cadastro patrimonial',
+        numero_patrimonio: '001', campos: ['nome'], ocorrido_em: '2026-12-06T12:00:00-03:00' }],
+    }))
+    const { global } = await setup('/historico')
+    const wrapper = mount(History, { global })
+    await flushPromises()
+    expect(wrapper.get('table').text()).toContain('Autor de teste')
+    expect(wrapper.get('table').text()).toContain('Cadastro patrimonial')
+    expect(wrapper.text()).not.toContain('Baixar planilha')
+    wrapper.unmount()
+  })
+
+  it('bloqueia a rota de auditoria para o estagiário', async () => {
+    fetchMock.mockImplementation(() => answer(user))
+    const { router } = await setup('/auditoria')
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('oferece abertura ao titular e carrega sessões', async () => {
+    fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer({ ...user, perfil: 'TITULAR' })
+      : answer({ total: 1, itens: [{ id: 1, titulo: 'Conferência de teste', status: 'ABERTA', titular_id: user.id }] }))
+    const { global } = await setup('/auditoria')
+    const wrapper = mount(Audit, { global })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Abrir sessão')
+    expect(wrapper.text()).toContain('Conferência de teste')
+    wrapper.unmount()
+  })
+})
+
+it('libera a seleção do arquivo somente com categoria, prédio e setor', async () => {
+  const wrapper = mount(AssetImport, { props: { references: {
+    ...references, categoria_id: [{ id: 1, nome: 'Informática' }], predio_id: [{ id: 2, nome: 'Bloco A' }],
+  } } })
+  const selects = wrapper.findAll('select')
+  const upload = wrapper.get('input[type=file]')
+  expect(upload.attributes('disabled')).toBeDefined()
+  await selects[0].setValue('1')
+  await selects[1].setValue('2')
+  expect(upload.attributes('disabled')).toBeDefined()
+  await selects[2].setValue('4')
+  expect(upload.attributes('disabled')).toBeUndefined()
+  await selects[1].setValue('')
+  expect(upload.attributes('disabled')).toBeDefined()
+  wrapper.unmount()
+})
+
+it('alterna a série mensal e oferece exportações na tela de relatórios', async () => {
+  fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
+    : url.endsWith('/referencias') ? answer(references) : answer({
+      ...data, total: 7, descartados: 1,
+      atividade: [{ mes: '2026-12', cadastros: 7, edicoes: 2, planilhas: 1, bens_importados: 4, conferencias: 3 }],
+    }))
+  const { global } = await setup('/relatorios')
+  const wrapper = mount(Dashboard, { global: { ...global, stubs: { ChartPanel: true } } })
+  await flushPromises()
+  expect(wrapper.get('h1').text()).toBe('Relatórios e indicadores')
+  expect(wrapper.find('a[href*="/patrimonio/pdf"]').exists()).toBe(true)
+  const activity = wrapper.findAllComponents(ChartPanel).find(chart => String(chart.props('title')).startsWith('Atividade'))
+  expect(activity?.props('points')).toEqual([{ nome: '2026-12', total: 7 }])
+  const planilhas = wrapper.findAll('button').find(button => button.text() === 'Planilhas confirmadas')
+  await planilhas?.trigger('click')
+  expect(planilhas?.attributes('aria-pressed')).toBe('true')
+  expect(activity?.props('points')).toEqual([{ nome: '2026-12', total: 1 }])
+  wrapper.unmount()
+})
+
+it('exibe somente cards de setor e agrupa categorias ao abrir o card', async () => {
+  fetchMock.mockImplementation((url: string) => {
+    if (url.endsWith('/me')) return answer(user)
+    if (url.endsWith('/referencias')) return answer({ ...references, categoria_id: [{ id: 3, nome: 'Equipamentos' }] })
+    if (url.includes('/setores/resumo')) return answer([{ id: 4, nome: 'Laboratório', total: 2 }])
+    return answer({ total: 2, itens: [
+      { id: 1, setor_id: 4, categoria_id: 3, nome: 'Microscópio', numero_patrimonio: '0001', valor_aquisicao: null },
+      { id: 2, setor_id: 4, categoria_id: null, nome: 'Mesa', numero_patrimonio: '0002', valor_aquisicao: null },
+    ] })
+  })
+  const { global, router } = await setup('/patrimonios')
+  const wrapper = mount(Assets, { global })
+  await flushPromises()
+  expect(wrapper.findAll('.sector-card')).toHaveLength(1)
+  expect(wrapper.find('table').exists()).toBe(false)
+  expect(wrapper.get('.sector-card-link').attributes('href')).toContain('/patrimonios/setor/4')
+  await router.push('/patrimonios/setor/4')
+  await flushPromises()
+  const blocks = wrapper.findAll('.sector-block')
+  expect(blocks[0].text()).toContain('Equipamentos')
+  expect(blocks[0].text()).toContain('Microscópio')
+  expect(blocks[1].text()).toContain('Sem categoria')
+  expect(blocks[1].get('a[aria-label="Categorizar Mesa"]').attributes('href')).toBe('/patrimonios/2/editar')
+  wrapper.unmount()
+})
+
+it('cadastra um setor na lista, mostra seu card vazio e abre a ficha com o setor selecionado', async () => {
+  const sector = { id: 12, nome: 'Biblioteca' }
+  let registered = false
+  fetchMock.mockImplementation((url: string) => {
+    if (url.endsWith('/me')) return answer({ ...user, perfil: 'TITULAR' })
+    if (url.endsWith('/setores')) { registered = true; return answer(sector, 201) }
+    if (url.endsWith('/referencias')) return answer({ ...references,
+      setor_id: registered ? [...references.setor_id, sector] : references.setor_id,
+      setores_escrita: registered ? [4, 12] : [4],
+    })
+    return answer(registered ? [{ ...sector, total: 0 }] : [])
+  })
+  const { global, router } = await setup('/patrimonios')
+  const wrapper = mount(Assets, { global })
+  await flushPromises()
+  const trigger = wrapper.findAll('button').find(button => button.text() === 'Novo setor')
+  expect(trigger).toBeDefined()
+  await trigger?.trigger('click')
+  const sectorForm = wrapper.findComponent(ReferenceForm)
+  await sectorForm.get('input').setValue('Biblioteca')
+  await sectorForm.get('form').trigger('submit')
+  await flushPromises()
+  expect(sectorForm.text()).toContain('Setor cadastrado')
+  expect(wrapper.get('.sector-card').text()).toContain('0 bens')
+  const link = wrapper.get('a[aria-label="Cadastrar bem em Biblioteca"]')
+  expect(link.attributes('href')).toBe('/patrimonios/novo?setor=12')
+  wrapper.unmount()
+  await router.push('/patrimonios/novo?setor=12')
+  const page = mount(AssetPage, { global })
+  await flushPromises()
+  const selects = page.findAll('select')
+  expect(selects.filter(select => select.element.value === '12')).toHaveLength(2)
+  page.unmount()
+})
+
+it('seleciona na ficha a categoria criada pelo titular para um bem sem categoria', async () => {
+  fetchMock.mockImplementation((url: string) =>
+    url.endsWith('/me') ? answer({ ...user, perfil: 'TITULAR' })
+      : url.endsWith('/referencias') ? answer(references)
+      : url.endsWith('/categorias') ? answer({ id: 14, nome: 'Audiovisual' }, 201)
+      : answer({ id: 2, setor_id: 4, categoria_id: null, numero_patrimonio: '00002', nome: 'Projetor' }))
+  const { global } = await setup('/patrimonios/2/editar')
+  const wrapper = mount(AssetPage, { global })
+  await flushPromises()
+  const categoryForm = wrapper.findComponent(ReferenceForm)
+  expect(categoryForm.props('kind')).toBe('categoria')
+  await categoryForm.get('input').setValue('Audiovisual')
+  await categoryForm.get('form').trigger('submit')
+  await flushPromises()
+  expect(categoryForm.text()).toContain('Categoria criada e selecionada')
+  const categorySelect = wrapper.findAll('select').find(select => select.find('option[value="14"]').exists())
+  expect(categorySelect?.element.value).toBe('14')
+  wrapper.unmount()
+})
+
+it('envia uma planilha com identificação do processo e oferece download', async () => {
+  let uploaded = false
+  fetchMock.mockImplementation((url: string, options?: RequestInit) => {
+    if (url.endsWith('/me')) return answer(user)
+    if (options?.method === 'POST') { uploaded = true; return answer({ id: 7 }, 201) }
+    return answer({ total: Number(uploaded), itens: uploaded ? [
+      { id: 7, processo: 'Preparação de laboratório', arquivo: 'equipamentos.xlsx',
+        autor: 'Equipe de teste', enviada_em: '2026-12-06T11:00:00-03:00', tamanho: 1234 },
+    ] : [] })
+  })
+  const { global } = await setup('/planilhas')
+  const wrapper = mount(Spreadsheets, { global })
+  await flushPromises()
+  await wrapper.get('form input[maxlength="160"]').setValue('Preparação de laboratório')
+  const upload = wrapper.get('input[type=file]')
+  Object.defineProperty(upload.element, 'files', { value: [new File(['amostra'], 'equipamentos.xlsx')] })
+  await upload.trigger('change')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.text()).toContain('Planilha enviada.')
+  expect(wrapper.get('a[aria-label="Baixar equipamentos.xlsx"]').attributes('href')).toBe('/api/planilhas/7/arquivo')
+  wrapper.unmount()
+})

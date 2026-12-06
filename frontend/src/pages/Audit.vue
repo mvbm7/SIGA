@@ -1,0 +1,141 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { api, query } from '../services/api'
+import { useSession } from '../stores/session'
+import type { Asset } from '../types'
+
+interface Session { id: number; titulo: string; status: string; titular_id: number }
+interface Item { bem_id: number; numero: string; nome: string; status: string; divergencia: string | null; observacao: string | null }
+const labels: Record<string, string> = { ABERTA: 'Aberta', CONCLUIDA: 'Concluída', INCOMPLETO: 'Incompleto', PENDENTE: 'Pendente', ENCONTRADO: 'Encontrado', NAO_ENCONTRADO: 'Não encontrado' }
+const user = useSession()
+const list = ref<Session[]>([])
+const total = ref(0)
+const page = ref(1)
+const current = ref<(Session & { itens: Item[] })>()
+const setup = ref(false)
+const title = ref('')
+const search = ref('')
+const assets = ref<Asset[]>([])
+const selected = ref<Asset[]>([])
+const editing = ref<Item>()
+const result = ref('ENCONTRADO')
+const divergence = ref('')
+const notes = ref('')
+const incomplete = ref(false)
+const busy = ref(false)
+const error = ref('')
+const pending = computed(() => current.value?.itens.some(item => item.status === 'PENDENTE'))
+async function run(operation: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try { await operation() } catch (issue) { error.value = (issue as Error).message }
+  finally { busy.value = false }
+}
+async function load(next = 1) {
+  await run(async () => {
+    const data = await api<{ itens: Session[]; total: number }>('/auditorias?' + query({ pagina: next }))
+    list.value = data.itens
+    total.value = data.total
+    page.value = next
+    current.value = undefined
+    setup.value = false
+    editing.value = undefined
+  })
+}
+async function detail(id: number) {
+  current.value = await api('/auditorias/' + id)
+  editing.value = undefined
+  incomplete.value = false
+}
+async function find() {
+  const data = await api<{ itens: Asset[] }>('/bens?' + query({ q: search.value, limite: 30 }))
+  assets.value = data.itens
+}
+function toggle(asset: Asset) {
+  if (selected.value.some(item => item.id === asset.id)) selected.value = selected.value.filter(item => item.id !== asset.id)
+  else selected.value = [...selected.value, asset]
+}
+async function open() {
+  const session = await api<Session>('/auditorias', {
+    method: 'POST', body: JSON.stringify({ titulo: title.value, bens: selected.value.map(item => item.id) }),
+  })
+  await detail(session.id)
+  setup.value = false
+  selected.value = []
+  title.value = ''
+}
+function edit(item: Item) {
+  editing.value = item
+  result.value = item.status === 'NAO_ENCONTRADO' ? item.status : 'ENCONTRADO'
+  divergence.value = item.divergencia ?? ''
+  notes.value = item.observacao ?? ''
+}
+async function save() {
+  if (!current.value || !editing.value) return
+  await api('/auditorias/' + current.value.id + '/itens/' + editing.value.bem_id, {
+    method: 'PUT', body: JSON.stringify({ status: result.value, divergencia: divergence.value || null, observacao: notes.value || null }),
+  })
+  await detail(current.value.id)
+}
+async function close() {
+  if (!current.value) return
+  await api('/auditorias/' + current.value.id + '/encerrar', {
+    method: 'POST', body: JSON.stringify({ incompleto: incomplete.value }),
+  })
+  await detail(current.value.id)
+}
+onMounted(() => load())
+</script>
+
+<template>
+  <div class="page-heading"><div><h1>Auditoria patrimonial</h1><p>Abertura, conferência e encerramento de sessões.</p></div>
+    <button v-if="!current && !setup" class="button primary" :disabled="busy" @click="setup = true; run(find)">Abrir sessão</button>
+    <button v-else class="button secondary" :disabled="busy" @click="load()">Voltar às sessões</button>
+  </div>
+  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <p v-if="busy" role="status">Processando…</p>
+  <template v-if="setup">
+    <form class="panel stack" @submit.prevent="run(find)">
+      <label>Buscar bens para a conferência<input v-model="search" maxlength="160" placeholder="Nome, patrimônio ou série"></label>
+      <button class="button secondary" :disabled="busy">Buscar</button>
+      <label v-for="asset in assets" :key="asset.id" class="audit-checkbox">
+        <input type="checkbox" :checked="selected.some(item => item.id === asset.id)" @change="toggle(asset)"> {{ asset.numero_patrimonio }} · {{ asset.nome }}
+      </label>
+      <p v-if="!assets.length">Nenhum bem encontrado.</p>
+    </form>
+    <form class="panel stack" @submit.prevent="run(open)">
+      <label>Título da sessão<input v-model="title" maxlength="160" required></label>
+      <p>{{ selected.length }} bens selecionados</p>
+      <ul v-if="selected.length"><li v-for="asset in selected" :key="asset.id">{{ asset.numero_patrimonio }} · {{ asset.nome }} <button type="button" class="button secondary" @click="toggle(asset)">Remover</button></li></ul>
+      <button class="button primary" :disabled="busy || !selected.length">Confirmar abertura</button>
+    </form>
+  </template>
+  <template v-else-if="current">
+    <section class="panel stack"><h2>{{ current.titulo }} · {{ labels[current.status] }}</h2>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Bem</th><th scope="col">Resultado</th><th scope="col">Divergência e observação</th><th scope="col">Ação</th></tr></thead>
+        <tbody><tr v-for="item in current.itens" :key="item.bem_id"><td>{{ item.numero }} · {{ item.nome }}</td><td>{{ labels[item.status] }}</td><td>{{ [item.divergencia, item.observacao].filter(Boolean).join(' · ') }}</td>
+          <td><button v-if="current.status === 'ABERTA'" class="button secondary" :disabled="busy" @click="edit(item)">Conferir</button></td></tr></tbody>
+      </table></div>
+      <form v-if="editing" class="stack" @submit.prevent="run(save)">
+        <h2>Conferir {{ editing.nome }}</h2>
+        <label>Resultado<select v-model="result"><option value="ENCONTRADO">Encontrado</option><option value="NAO_ENCONTRADO">Não encontrado</option></select></label>
+        <label>Divergência<textarea v-model="divergence" maxlength="2000"></textarea></label>
+        <label>Observação<textarea v-model="notes" maxlength="2000"></textarea></label>
+        <button class="button primary" :disabled="busy">Salvar conferência</button>
+      </form>
+      <form v-if="current.status === 'ABERTA' && current.titular_id === user.user?.id" class="stack" @submit.prevent="run(close)">
+        <label v-if="pending" class="audit-checkbox"><input type="checkbox" v-model="incomplete"> Marcar a sessão e os bens pendentes como Incompleto</label>
+        <button class="button secondary" :disabled="busy || Boolean(pending && !incomplete)">Encerrar sessão</button>
+      </form>
+    </section>
+  </template>
+  <section v-else class="panel stack">
+    <p v-if="!list.length && !busy">Nenhuma sessão disponível.</p>
+    <div v-for="session in list" :key="session.id" class="actions">
+      <span>{{ session.titulo }} · {{ labels[session.status] }}</span>
+      <button class="button secondary" :disabled="busy" @click="run(() => detail(session.id))">Ver sessão</button>
+    </div>
+    <div v-if="total > 20" class="pagination"><button class="button secondary" :disabled="busy || page === 1" @click="load(page - 1)">Anterior</button><span>Página {{ page }}</span><button class="button secondary" :disabled="busy || page * 20 >= total" @click="load(page + 1)">Próxima</button></div>
+  </section>
+</template>

@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+  preparar)
+    test -x .venv/bin/python || python3 -m venv .venv
+    .venv/bin/python -m pip install -r backend/requirements.txt
+    npm --prefix frontend ci
+    ;;
+  migrar)
+    cd backend
+    ../.venv/bin/alembic upgrade head
+    ;;
+  demo)
+    shift
+    cd backend
+    ../.venv/bin/python -m siga.demo "$@"
+    ;;
+  isolado)
+    pg_bin=$(pg_config --bindir)
+    root=$(mktemp -d "${TMPDIR:-/tmp}/siga-demo.XXXXXX")
+    export SIGA_DB_HOST="$root" SIGA_DB_PORT=55432 SIGA_DB_USER="$(id -un)"
+    export SIGA_DB_NAME=siga_demo SIGA_DB_PASSWORD='' SIGA_DEMO=true
+    export SIGA_ORIGIN=http://127.0.0.1:5173
+    api_pid=''
+    web_pid=''
+    cleanup() {
+      if [[ -n "$api_pid" ]]; then kill "$api_pid" 2>/dev/null || true; fi
+      if [[ -n "$web_pid" ]]; then kill "$web_pid" 2>/dev/null || true; fi
+      "$pg_bin/pg_ctl" -D "$root/data" -m fast -w stop >/dev/null 2>&1 || true
+    }
+    trap cleanup EXIT
+    "$pg_bin/initdb" -D "$root/data" -A trust --no-locale -E UTF8 >/dev/null
+    "$pg_bin/pg_ctl" -D "$root/data" -l "$root/postgresql.log" -o "-p 55432 -h '' -k $root" -w start
+    "$pg_bin/createdb" -h "$root" -p 55432 siga_demo
+    "$0" migrar
+    "$0" demo --dados
+    "$0" api &
+    api_pid=$!
+    frontend/node_modules/.bin/vite frontend --host 127.0.0.1 &
+    web_pid=$!
+    printf 'SIGA em http://127.0.0.1:5173/ · dados fictícios em %s
+' "$root"
+    wait -n "$api_pid" "$web_pid"
+    ;;
+  api)
+    cd backend
+    exec ../.venv/bin/uvicorn siga.main:app --host 127.0.0.1 --port 8000 --no-access-log
+    ;;
+  web)
+    exec npm --prefix frontend run dev
+    ;;
+  testar)
+    (cd backend && ../.venv/bin/python -m pytest)
+    npm --prefix frontend run build
+    npm --prefix frontend test
+    ;;
+  *)
+    printf 'Uso: %s {preparar|migrar|demo [--dados]|isolado|api|web|testar}\n' "$0"
+    exit 2
+    ;;
+esac

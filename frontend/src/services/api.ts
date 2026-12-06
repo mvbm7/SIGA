@@ -1,0 +1,33 @@
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public fields: string[] = []) {
+    super(message)
+  }
+}
+
+export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch('/api' + path, {
+      ...options,
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', ...options.headers },
+    })
+  } catch {
+    throw new ApiError(0, 'Conexão indisponível. Tente novamente.')
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    if (response.status === 401 && path !== '/auth/login') {
+      window.dispatchEvent(new Event('siga:expired'))
+    }
+    throw new ApiError(response.status, typeof data.detail === 'string'
+      ? data.detail : 'Não foi possível concluir a operação.', data.campos ?? [])
+  }
+  return response.status === 204 ? undefined as T : response.json()
+}
+
+export function query(filters: Record<string, string | number | null>) {
+  return new URLSearchParams(Object.entries(filters)
+    .filter(([, value]) => value !== '' && value !== null)
+    .map(([key, value]) => [key, String(value)])).toString()
+}

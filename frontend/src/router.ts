@@ -1,0 +1,40 @@
+import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import { useSession } from './stores/session'
+import Dashboard from './pages/Dashboard.vue'
+import Assets from './pages/Assets.vue'
+import AssetPage from './pages/AssetPage.vue'
+import Login from './pages/Login.vue'
+import History from './pages/History.vue'
+import Audit from './pages/Audit.vue'
+import Spreadsheets from './pages/Spreadsheets.vue'
+
+export function makeRouter(history: RouterHistory = createWebHistory()) {
+  const router = createRouter({
+    history,
+    routes: [
+      { path: '/entrar', name: 'login', component: Login },
+      { path: '/', name: 'dashboard', component: Dashboard },
+      { path: '/patrimonios', name: 'assets', component: Assets },
+      { path: '/patrimonios/setor/:setor', name: 'sector-assets', component: Assets },
+      { path: '/patrimonios/novo', name: 'create', component: AssetPage },
+      { path: '/patrimonios/:id(\\d+)', name: 'detail', component: AssetPage },
+      { path: '/patrimonios/:id(\\d+)/editar', name: 'edit', component: AssetPage },
+      { path: '/relatorios', name: 'reports', component: Dashboard },
+      { path: '/planilhas', name: 'spreadsheets', component: Spreadsheets },
+      { path: '/historico', name: 'history', component: History },
+      { path: '/auditoria', name: 'audit', component: Audit },
+      { path: '/:pathMatch(.*)*', redirect: '/' },
+    ],
+  })
+  router.beforeEach(async to => {
+    const session = useSession()
+    if (!session.checked && to.name !== 'login') {
+      try { await session.restore() }
+      catch { return { name: 'login', query: { indisponivel: '1' } } }
+    }
+    if (!session.user && to.name !== 'login') return { name: 'login' }
+    if (to.name === 'audit' && session.user?.perfil !== 'TITULAR') return { name: 'dashboard' }
+    if (session.user && to.name === 'login') return { name: 'dashboard' }
+  })
+  return router
+}

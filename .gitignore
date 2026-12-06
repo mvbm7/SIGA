@@ -1,0 +1,19 @@
+.env
+.env.*
+!.env.example
+.venv/
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+*.pyc
+# Vault local do Obsidian
+/.obsidian/
+/00 - Gestão do Projeto/
+/01 - Requisitos/
+/02 - Módulos/
+/03 - Arquitetura/
+/04 - Design e Interface/
+/05 - Decisões e Histórico/
+/06 - Prompts do Codex/
+/docs/

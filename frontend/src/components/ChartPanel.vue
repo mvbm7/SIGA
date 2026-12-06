@@ -1,0 +1,91 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { init, use, type EChartsType, type EChartsCoreOption } from 'echarts/core'
+import { BarChart, LineChart, PieChart, TreemapChart } from 'echarts/charts'
+import { AriaComponent, GridComponent, LegendComponent, TooltipComponent, DataZoomComponent } from 'echarts/components'
+import { SVGRenderer } from 'echarts/renderers'
+import { useTheme } from '../stores/theme'
+import type { Point } from '../types'
+import { number } from '../services/format'
+
+use([BarChart, LineChart, PieChart, TreemapChart, AriaComponent, GridComponent, LegendComponent, TooltipComponent, DataZoomComponent, SVGRenderer])
+
+const props = defineProps<{ title: string; subtitle: string; points: Point[]; kind: 'bar' | 'horizontal' | 'line' | 'pie' | 'treemap'; unit?: string }>()
+const element = ref<HTMLElement>()
+const theme = useTheme()
+let chart: EChartsType | undefined
+let observer: ResizeObserver | undefined
+const chartOptions = computed<EChartsCoreOption>(() => {
+  const background = theme.dark ? "dark" : "light"
+  const css = getComputedStyle(document.documentElement)
+  const colors = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5'].map(key => css.getPropertyValue(key).trim())
+  const text = css.getPropertyValue('--muted').trim()
+  const grid = css.getPropertyValue('--border').trim()
+  const horizontal = props.kind === 'horizontal'
+  const entries = props.points.map((point, index) => ({
+    name: point.nome, value: point.total, index,
+    itemStyle: point.cor === 'descarte' ? { color: css.getPropertyValue('--chart-discarded').trim() } : undefined,
+  }))
+  const category = { type: 'category', data: entries.map(entry => entry.name), axisLabel: { width: 112, overflow: 'truncate', color: text }, axisLine: { lineStyle: { color: grid } } }
+  const value = { type: 'value', minInterval: 1, axisLabel: { color: text }, splitLine: { lineStyle: { color: grid } } }
+  const common = {
+    darkMode: background === "dark",
+    animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    textStyle: { fontFamily: 'Inter', color: text },
+    color: colors,
+    aria: { enabled: true, decal: { show: true } },
+    tooltip: {
+      trigger: props.kind === 'line' ? 'axis' : 'item',
+      renderMode: 'richText',
+      formatter: (raw: { dataIndex: number } | { dataIndex: number }[]) => {
+        const item = props.points[(Array.isArray(raw) ? raw[0] : raw)?.dataIndex]
+        return item ? item.nome + '\n' + number.format(item.total) + ' ' + (props.unit ?? 'bens')
+          + (item.percentual === undefined ? '' : ' · ' + number.format(item.percentual) + '%') : ''
+      },
+    },
+  }
+  if (props.kind === 'pie') return { ...common, legend: { type: 'scroll', bottom: 0, textStyle: { color: text } },
+    series: [{ type: 'pie', center: ['50%', '44%'], radius: ['49%', '73%'], label: { show: false }, data: entries }] }
+  if (props.kind === 'treemap') return { ...common, series: [{ type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, data: entries }] }
+  return {
+    ...common,
+    grid: { left: horizontal ? 122 : 46, right: 20, top: 18, bottom: entries.length > 10 ? 54 : 36 },
+    xAxis: horizontal ? value : category,
+    yAxis: horizontal ? { ...category, inverse: true } : value,
+    dataZoom: entries.length > 10 ? [{ type: 'slider', ...(horizontal ? { yAxisIndex: 0 } : { xAxisIndex: 0 }) }] : [],
+    series: props.kind === 'line'
+      ? [{ type: 'line', data: entries, areaStyle: { opacity: 0.12 }, smooth: false, symbolSize: 7 }]
+      : [{ type: 'bar', data: entries, barMaxWidth: 38, itemStyle: { borderRadius: horizontal ? [0, 6, 6, 0] : [6, 6, 0, 0] } }],
+  }
+})
+
+function render() {
+  if (!element.value) return
+  chart ??= init(element.value, undefined, { renderer: 'svg' })
+  chart.setOption(chartOptions.value, true)
+}
+onMounted(() => {
+  render()
+  if (element.value && typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(() => chart?.resize())
+    observer.observe(element.value)
+  }
+})
+watch([() => props.points, () => props.kind, () => theme.dark], () => render(), { flush: 'post' })
+onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
+</script>
+
+<template>
+  <article class="panel chart-panel">
+    <h2>{{ title }}</h2><p class="muted">{{ subtitle }}</p>
+    <p v-if="!points.length" class="empty" role="status">Sem dados para este recorte.</p>
+    <div ref="element" v-show="points.length" class="chart" role="img" :aria-label="title + '. Valores disponíveis na tabela a seguir.'" />
+    <details v-if="points.length">
+      <summary>Ver dados</summary>
+      <table>
+        <thead><tr><th scope="col">Grupo</th><th scope="col">Total</th><th v-if="points[0]?.percentual !== undefined" scope="col">Percentual</th></tr></thead>
+        <tbody><tr v-for="(point, index) in points" :key="index"><td><slot name="group" :point="point">{{ point.nome }}</slot></td><td>{{ number.format(point.total) }}</td><td v-if="point.percentual !== undefined">{{ number.format(point.percentual) }}%</td></tr></tbody>
+      </table>
+    </details>
+  </article>
+</template>

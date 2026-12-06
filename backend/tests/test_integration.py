@@ -1,0 +1,391 @@
+import os
+from datetime import timedelta
+from decimal import Decimal
+from secrets import token_urlsafe
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+
+from siga.auth import now
+from siga.config import database_url, engine, origin
+from siga.demo import add_demo
+from siga.main import app
+from siga.models import Category, History, LoginAttempt, LoginSession, Sector
+
+pytestmark = pytest.mark.skipif(
+    os.getenv("SIGA_RUN_INTEGRATION") != "1" or not database_url.database.endswith("_test"),
+    reason="Requer SIGA_RUN_INTEGRATION=1 e banco dedicado com sufixo _test.",
+)
+
+
+@pytest.fixture(scope="module")
+def scenario():
+    command.upgrade(Config("alembic.ini"), "head")
+    passwords = [token_urlsafe(24), token_urlsafe(24)]
+    suffix = token_urlsafe(6)
+    with Session(engine) as db:
+        existing = db.execute(text("SELECT count(*) FROM usuario")).scalar_one()
+        if existing:
+            pytest.fail("Use um banco de testes novo para cada execução.")
+        users, allowed = add_demo(db, passwords)
+        outside = Sector(nome="Setor sem concessão")
+        category = Category(nome="Laboratório")
+        db.add_all([outside, category])
+        db.commit()
+        payload = {
+            "numero_patrimonio": "000012" + suffix, "nome": "Microscópio",
+            "setor_id": allowed.id, "categoria_id": category.id, "valor_aquisicao": "120.50",
+        }
+        return passwords, payload, outside.id, users[1].id
+
+
+@pytest.fixture
+def client(scenario):
+    with Session(engine) as db:
+        db.execute(delete(LoginAttempt))
+        db.commit()
+    with TestClient(app, headers={"Origin": origin}) as instance:
+        yield instance
+
+
+def login(client, profile, password):
+    return client.post("/api/auth/login", json={"login": profile + ".demo", "senha": password})
+
+
+def test_health_migrations_and_unauthenticated(client, scenario):
+    assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
+    assert client.get("/api/bens").status_code == 401
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0005"
+
+
+def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
+    passwords, *_ = scenario
+    assert login(client, "titular", token_urlsafe()).status_code == 401
+    response = login(client, "titular", passwords[0])
+    assert response.status_code == 200
+    assert "httponly" in response.headers["set-cookie"].lower()
+    assert client.get("/api/auth/me").json()["perfil"] == "TITULAR"
+    with Session(engine) as db:
+        for session in db.scalars(select(LoginSession)):
+            session.expira_em = now() - timedelta(seconds=1)
+        db.commit()
+    assert client.get("/api/auth/me").status_code == 401
+    assert login(client, "titular", passwords[0]).status_code == 200
+    assert client.post("/api/auth/logout").status_code == 204
+    assert client.get("/api/auth/me").status_code == 401
+    for _ in range(8):
+        assert login(client, "nao-existe", "invalida").status_code == 401
+    assert login(client, "nao-existe", "invalida").status_code == 429
+
+
+def test_end_to_end_asset_history_and_indicators(client, scenario):
+    passwords, payload, outside, author_id = scenario
+    assert login(client, "estagiario", passwords[1]).json()["perfil"] == "ESTAGIARIO"
+    initial = client.get("/api/dashboard").json()
+    assert initial["total"] == 0
+    assert initial["valor_aquisicao"] is None
+    assert client.post("/api/bens", json=payload, headers={"Origin": "http://invalid.local"}).status_code == 403
+    invalid = client.post("/api/bens", json={**payload, "valor_aquisicao": "-1"})
+    assert invalid.status_code == 422
+    created = client.post("/api/bens", json=payload)
+    assert created.status_code == 201, created.text
+    asset = created.json()
+    url = f"/api/bens/{asset['id']}"
+    assert client.get(url).json()["numero_patrimonio"] == payload["numero_patrimonio"]
+    assert client.post("/api/bens", json=payload).status_code == 409
+    updated = client.put(url, json={**payload, "versao": 1, "valor_aquisicao": "200.90", "nome": "Microscópio digital"})
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["versao"] == 2
+    assert client.put(url, json={**payload, "versao": 1}).status_code == 409
+    assert client.get(url + "/historico").status_code == 404
+    assert client.delete(url).status_code == 405
+    assert client.get("/api/auditorias").status_code == 403
+    search = {"q": "digital", "categoria_id": payload["categoria_id"], "limite": 1}
+    assert client.get("/api/bens", params=search).json()["total"] == 1
+    assert client.get("/api/bens", params={**search, "pagina": 2}).json()["itens"] == []
+    assert client.get("/api/bens", params={"setor_id": outside}).json()["total"] == 0
+    result = client.get("/api/dashboard", params={"setor_id": payload["setor_id"]}).json()
+    assert result["total"] == result["categorias"] == result["setores"] == 1
+    assert Decimal(result["valor_aquisicao"]) == Decimal("200.90")
+    assert result["sem_valor"] == 0
+    assert result["distribuicoes"]["categorias"][0]["percentual"] == 100
+    assert result["distribuicoes"]["predios"][0]["ausente"]
+    assert result["evolucao"][0]["total"] == 1
+    with Session(engine) as db:
+        created_event, edited_event = db.scalars(select(History).order_by(History.versao)).all()
+        assert created_event.antes is None
+        assert edited_event.autor_id == author_id
+        assert edited_event.campos == ["nome", "valor_aquisicao"]
+        assert edited_event.antes["valor_aquisicao"] == "120.50"
+        assert edited_event.depois["valor_aquisicao"] == "200.90"
+        with pytest.raises(DBAPIError):
+            db.execute(text("UPDATE historico_bem SET operacao = 'EDICAO' WHERE versao = 1"))
+        db.rollback()
+        db.execute(text("UPDATE bem SET versao = versao + 1 WHERE id = :id"), {"id": asset["id"]})
+        with pytest.raises(DBAPIError, match="sem histórico"):
+            db.commit()
+        db.rollback()
+    assert client.get(url).json()["versao"] == 2
+
+
+def test_read_and_write_across_sectors_without_grant(client, scenario):
+    from siga.assets import save_asset
+    from siga.models import User, WriteGrant
+    from siga.schemas import AssetInput
+
+    passwords, payload, outside, _ = scenario
+    with Session(engine) as db:
+        author = db.scalar(select(User).where(User.login == "titular.demo"))
+        db.add(WriteGrant(usuario_id=author.id, setor_id=outside))
+        db.flush()
+        record = save_asset(db, author, AssetInput(**{
+            **payload, "setor_id": outside, "numero_patrimonio": "000013" + token_urlsafe(6),
+        }))
+        asset_id = record.id
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.get(f"/api/bens/{asset_id}").status_code == 200
+    assert client.get("/api/bens", params={"setor_id": outside}).json()["total"] == 1
+    body = {**payload, "setor_id": outside, "numero_patrimonio": "000014" + token_urlsafe(6), "versao": 1}
+    assert client.put(f"/api/bens/{asset_id}", json=body).status_code == 200
+    assert client.post("/api/bens", json={**payload, "numero_patrimonio": "000015" + token_urlsafe(6), "setor_id": outside}).status_code == 201
+
+
+def test_auditoria_permissoes_e_encerramento(client, scenario):
+    from siga.auth import password_hash
+    from siga.models import Asset, User
+
+    passwords, *_ = scenario
+    other_login, other_password = "outro.titular", token_urlsafe(24)
+    with Session(engine) as db:
+        ids = list(db.scalars(select(Asset.id).order_by(Asset.id).limit(2)))
+        assert len(ids) == 2
+        db.add(User(login=other_login, nome="Outro titular", perfil="TITULAR", senha_hash=password_hash(other_password)))
+        db.commit()
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.post("/api/auditorias", json={"titulo": "Conferência", "bens": ids}).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    opened = client.post("/api/auditorias", json={"titulo": "Conferência", "bens": ids})
+    assert opened.status_code == 201, opened.text
+    url = f"/api/auditorias/{opened.json()['id']}"
+    assert client.put(f"{url}/itens/{ids[0]}", json={"status": "ENCONTRADO", "divergencia": "Identificação revisada"}).status_code == 200
+    assert client.post(url + "/encerrar", json={}).status_code == 409
+    assert client.post("/api/auth/login", json={"login": other_login, "senha": other_password}).status_code == 200
+    assert client.post(url + "/encerrar", json={"incompleto": True}).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    assert client.post(url + "/encerrar", json={"incompleto": True}).json()["status"] == "INCOMPLETO"
+    states = {item["bem_id"]: item["status"] for item in client.get(url).json()["itens"]}
+    assert states == {ids[0]: "ENCONTRADO", ids[1]: "INCOMPLETO"}
+    assert client.put(f"{url}/itens/{ids[1]}", json={"status": "ENCONTRADO"}).status_code == 409
+
+
+def test_historico_janela_e_exportacao(client, scenario, monkeypatch):
+    from datetime import datetime
+    from io import BytesIO
+    from zoneinfo import ZoneInfo
+
+    from openpyxl import load_workbook
+    from siga import history
+
+    passwords, *_ = scenario
+    instant = now().astimezone(ZoneInfo("America/Fortaleza"))
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    data = client.get("/api/historico").json()
+    assert data["total"] > 0
+    assert {"autor", "acao", "ocorrido_em", "numero_patrimonio"} <= set(data["itens"][0])
+    later = (instant.replace(day=28) + timedelta(days=4)).replace(day=3)
+    monkeypatch.setattr(history, "now", lambda: later)
+    response = client.get("/api/historico/mensal")
+    assert response.status_code == 200
+    worksheet = load_workbook(BytesIO(response.content)).active
+    rows = list(worksheet.values)
+    assert rows[0][0].startswith("SIGA · Histórico cadastral")
+    assert rows[1] == ("Patrimônio", "Usuário", "Ação", "Data", "Hora", "Campos alterados")
+    assert len(rows) > 2 and worksheet.auto_filter.ref == f"A2:F{len(rows)}"
+    assert worksheet.freeze_panes == "A3" and worksheet["D3"].number_format == "dd/mm/yyyy"
+    assert worksheet["E3"].number_format == "hh:mm:ss" and worksheet["A3"].data_type == "s"
+    assert login(client, "titular", passwords[0]).status_code == 200
+    assert client.get("/api/historico/mensal").status_code == 200
+    monkeypatch.setattr(history, "now", lambda: later.replace(day=4))
+    assert client.get("/api/historico/mensal").status_code == 403
+    assert client.get("/api/historico").json()["total"] == 0
+    start, end, prior, month = history.windows(datetime(2027, 1, 1, 0, 5, tzinfo=history.LOCAL))
+    assert [moment.strftime("%Y-%m-%d") for moment in (start, end, prior, month)] == [
+        "2026-12-31", "2027-01-02", "2026-12-01", "2027-01-01",
+    ]
+
+
+def test_upload_requires_references_previews_and_imports_atomically(client, scenario):
+    from io import BytesIO
+
+    from openpyxl import Workbook
+    from siga.models import Asset, Building
+
+    passwords, payload, *_ = scenario
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    with Session(engine) as db:
+        building = Building(nome="Bloco da importação")
+        db.add(building)
+        db.commit()
+        building_id = building.id
+    params = {"categoria_id": payload["categoria_id"], "predio_id": building_id, "setor_id": payload["setor_id"], "formato": "csv"}
+    url = "/api/importacoes/bens"
+    csv = b"numero_patrimonio;nome\n000987;Equipamento\n"
+    assert client.post(url, params={k: v for k, v in params.items() if k != "predio_id"}, content=csv).status_code == 422
+    assert client.post(url, params={**params, "setor_id": 100000}, content=csv).status_code == 422
+    preview = client.post(url, params=params, content=csv).json()
+    assert preview["itens"][0]["numero"] == "000987" and preview["importados"] == 0
+    assert client.get("/api/bens", params={"q": "000987"}).json()["total"] == 0
+    invalid = csv + b"000987;Duplicado\n"
+    assert client.post(url, params={**params, "confirmar": True}, content=invalid).status_code == 409
+    assert client.post(url, params={**params, "confirmar": True}, content=csv).json()["importados"] == 1
+    assert client.post(url, params={**params, "confirmar": True}, content=csv).status_code == 409
+    book = Workbook()
+    book.active.append(["numero_patrimonio", "nome"])
+    book.active.append(["000988", "Item XLSX"])
+    stream = BytesIO()
+    book.save(stream)
+    response = client.post(url, params={**params, "formato": "xlsx", "confirmar": True}, content=stream.getvalue())
+    assert response.status_code == 200 and response.json()["importados"] == 1
+    with Session(engine) as db:
+        asset = db.scalar(select(Asset).where(Asset.numero_patrimonio == "000988"))
+        assert (asset.categoria_id, asset.predio_id, asset.setor_id) == (params["categoria_id"], building_id, params["setor_id"])
+        assert db.scalar(select(History).where(History.bem_id == asset.id)).operacao == "INCLUSAO"
+
+
+def test_upload_can_map_custom_headers(client, scenario):
+    from siga.models import Building
+    passwords, payload, *_ = scenario
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    with Session(engine) as db:
+        building = Building(nome="Bloco do mapeamento")
+        db.add(building)
+        db.commit()
+        building_id = building.id
+    params = {"categoria_id": payload["categoria_id"], "predio_id": building_id,
+              "setor_id": payload["setor_id"], "formato": "csv"}
+    data = "Rótulo;Código interno;Ignorar\nMesa;000989;Extra\n".encode()
+    url = "/api/importacoes/bens"
+    header = client.post(url, params={**params, "colunas": True}, content=data).json()
+    assert header == {"colunas": ["Rótulo", "Código interno", "Ignorar"], "mapeamento": ["", "", ""]}
+    assert client.post(url, params={**params, "mapeamento": '["nome","nome",""]'}, content=data).status_code == 422
+    params["mapeamento"] = '["nome","numero_patrimonio",""]'
+    preview = client.post(url, params=params, content=data).json()
+    assert preview["itens"] == [{"linha": 2, "numero": "000989", "nome": "Mesa"}]
+    assert client.post(url, params={**params, "confirmar": True}, content=data).json()["importados"] == 1
+
+
+def test_reports_export_and_team_activity(client, scenario):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    passwords, payload, *_ = scenario
+    for profile, password in zip(("estagiario", "titular"), reversed(passwords)):
+        assert login(client, profile, password).status_code == 200
+        if profile == "estagiario":
+            response = client.post("/api/bens", json={**payload, "numero_patrimonio": "DESC-001", "situacao": "Descartado"})
+            assert response.status_code == 201
+        assert client.get("/api/relatorios/patrimonio/pdf").content.startswith(b"%PDF")
+        report = client.get("/api/relatorios/patrimonio/xlsx", params={"setor_id": payload["setor_id"]})
+        book = load_workbook(BytesIO(report.content))
+        assert "Atividade da equipe" in book.sheetnames
+        assert ("Bens em situação Descartado", 1) in list(book["Resumo"].values)
+        summary = book["Resumo"]
+        assert summary.freeze_panes == "A3" and summary.auto_filter.ref.startswith("A2:B")
+        assert summary["A2"].fill.fgColor.rgb.endswith("1D4ED8")
+        assert summary.column_dimensions["B"].width >= 35
+        value_cell = next(row[1] for row in summary if row[0].value == "Valor de aquisição (BRL)")
+        assert value_cell.data_type == "n" and "R$" in value_cell.number_format
+        share = book["Distribuição"]["D3"]
+        assert 0 < share.value <= 1 and share.number_format == "0.00%"
+        assert book["Atividade da equipe"]["A3"].number_format == "mm/yyyy"
+        activity = client.get("/api/dashboard").json()["atividade"][-1]
+        assert activity["planilhas"] == 3 and activity["bens_importados"] == 3
+        assert activity["edicoes"] >= 1 and activity["conferencias"] >= 1
+
+
+def test_sector_creation_and_grouped_assets(client, scenario):
+    passwords, payload, *_ = scenario
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.post("/api/setores", json={"nome": "Setor novo"}).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    sector = client.post("/api/setores", json={"nome": "  A - Setor novo  "})
+    assert sector.status_code == 201 and sector.json()["nome"] == "A - Setor novo"
+    sector_id = sector.json()["id"]
+    assert client.post("/api/setores", json={"nome": "A - Setor novo"}).status_code == 409
+    assert client.post("/api/setores", json={"nome": "   "}).status_code == 422
+    assert sector.json() in client.get("/api/referencias").json()["setor_id"]
+    empty_card = {**sector.json(), "total": 0}
+    assert empty_card in client.get("/api/setores/resumo").json()
+    assert client.get("/api/setores/resumo", params={"setor_id": sector_id}).json() == [empty_card]
+    assert client.get("/api/setores/resumo", params={"setor_id": sector_id, "q": "sem resultado"}).json() == []
+    for index, target in enumerate((sector_id, None)):
+        response = client.post("/api/bens", json={**payload, "numero_patrimonio": f"AGR-{index}",
+                                                  "nome": "Bem agrupado", "setor_id": target})
+        assert response.status_code == 201
+    params = {"q": "Bem agrupado", "agrupar_setor": True, "limite": 1}
+    assert client.get("/api/bens", params=params).json()["itens"][0]["setor_id"] == sector_id
+    assert client.get("/api/bens", params={**params, "pagina": 2}).json()["itens"][0]["setor_id"] is None
+
+
+def test_sector_cards_categories_and_assignment(client, scenario):
+    passwords, payload, *_ = scenario
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.post("/api/categorias", json={"nome": "Audiovisual"}).status_code == 403
+    row = {**payload, "nome": "Projetor para categorizar", "numero_patrimonio": "CAT-001", "categoria_id": None}
+    created = client.post("/api/bens", json=row)
+    assert created.status_code == 201
+    card = client.get("/api/setores/resumo", params={"q": "CAT-001"}).json()
+    assert len(card) == 1 and card[0]["id"] == payload["setor_id"] and card[0]["total"] == 1
+    assert client.get("/api/bens", params={"q": "CAT-001", "sem_setor": True}).json()["total"] == 0
+    assert login(client, "titular", passwords[0]).status_code == 200
+    category = client.post("/api/categorias", json={"nome": "Audiovisual"})
+    assert category.status_code == 201
+    assert client.post("/api/categorias", json={"nome": "Audiovisual"}).status_code == 409
+    category_id = category.json()["id"]
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    asset_id = created.json()["id"]
+    assert client.put(f"/api/bens/{asset_id}", json={**row, "versao": 1, "categoria_id": category_id}).status_code == 200
+    items = client.get("/api/bens", params={"setor_id": payload["setor_id"],
+                                          "agrupar_categoria": True, "q": "CAT-001"}).json()["itens"]
+    assert items[0]["categoria_id"] == category_id
+    with Session(engine) as db:
+        event = db.scalar(select(History).where(History.bem_id == asset_id, History.versao == 2))
+        assert event.campos == ["categoria_id"]
+
+
+def test_process_spreadsheet_upload_search_and_download(client, scenario):
+    from io import BytesIO
+
+    from openpyxl import Workbook
+
+    passwords, *_ = scenario
+    assert client.get("/api/planilhas").status_code == 401
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    params = {"processo": "Inventário experimental nº 42", "arquivo": "Equipamentos.xlsx"}
+    assert client.post("/api/planilhas", params=params, content=b"arquivo invalido").status_code == 422
+    workbook = Workbook()
+    workbook.active.append(["Equipamento", "Quantidade"])
+    workbook.active.append(["Projetor", 2])
+    stream = BytesIO()
+    workbook.save(stream)
+    payload = stream.getvalue()
+    before = client.get("/api/bens").json()["total"]
+    uploaded = client.post("/api/planilhas", params=params, content=payload)
+    assert uploaded.status_code == 201
+    key = uploaded.json()["id"]
+    assert client.get("/api/planilhas", params={"q": "inexistente"}).json()["total"] == 0
+    assert login(client, "titular", passwords[0]).status_code == 200
+    entries = client.get("/api/planilhas", params={"q": "nº 42"}).json()
+    assert entries["total"] == 1 and entries["itens"][0]["id"] == key
+    assert "Estagiário" in entries["itens"][0]["autor"]
+    downloaded = client.get(f"/api/planilhas/{key}/arquivo")
+    assert downloaded.status_code == 200 and downloaded.content == payload
+    assert "attachment" in downloaded.headers["content-disposition"]
+    assert client.get("/api/bens").json()["total"] == before

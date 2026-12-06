@@ -1,0 +1,155 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { ArrowLeft, ArrowRight, Building2, Plus, Search } from '@lucide/vue'
+import { useRoute } from 'vue-router'
+import AssetFilters from '../components/AssetFilters.vue'
+import ReferenceForm from '../components/ReferenceForm.vue'
+import { useSession } from '../stores/session'
+import { api, query } from '../services/api'
+import { money, number } from '../services/format'
+import type { Asset, Reference, References } from '../types'
+
+interface SectorSummary { id: number | null; nome: string; total: number }
+const route = useRoute()
+const session = useSession()
+const newSector = ref(false)
+const inSector = computed(() => route.name === 'sector-assets')
+const references = ref<References | null>(null)
+const filters = ref({ categoria_id: '', setor_id: '', predio_id: '', estado_conservacao: '' })
+const applied = ref({ ...filters.value, q: '' })
+const search = ref('')
+const order = ref('nome')
+const direction = ref('asc')
+const page = ref(1)
+const sectors = ref<SectorSummary[]>([])
+const result = ref<{ total: number; itens: Asset[] }>({ total: 0, itens: [] })
+const pages = computed(() => Math.max(1, Math.ceil(result.value.total / 20)))
+const error = ref('')
+const loading = ref(true)
+const sectorName = computed(() => route.params.setor === 'sem-setor' ? 'Sem setor informado'
+  : references.value?.setor_id.find(item => String(item.id) === route.params.setor)?.nome ?? 'Setor')
+const categoryNames = computed(() => new Map(references.value?.categoria_id.map(item => [item.id, item.nome])))
+const categoryBlocks = computed(() => {
+  const groups = new Map<number | null, Asset[]>()
+  for (const asset of result.value.itens) {
+    const group = groups.get(asset.categoria_id)
+    if (group) group.push(asset)
+    else groups.set(asset.categoria_id, [asset])
+  }
+  return [...groups].map(([id, items]) => ({
+    id, name: id === null ? 'Sem categoria' : categoryNames.value.get(id) ?? 'Categoria indisponível', items,
+  }))
+})
+let request = 0
+async function load(next = 1, apply = false) {
+  const current = ++request
+  const detail = inSector.value
+  const sector = String(route.params.setor ?? '')
+  loading.value = true
+  error.value = ''
+  try {
+    references.value ??= await api<References>('/referencias')
+    if (current !== request) return
+    if (apply) applied.value = { ...filters.value, q: search.value }
+    const args = { ...applied.value }
+    if (detail) {
+      if (sector !== 'sem-setor' && !references.value.setor_id.some(item => String(item.id) === sector)) {
+        error.value = 'Setor não encontrado.'
+        return
+      }
+      const data = await api<{ total: number; itens: Asset[] }>('/bens?' + query({
+        ...args, setor_id: sector === 'sem-setor' ? '' : sector,
+        sem_setor: String(sector === 'sem-setor'), agrupar_categoria: 'true',
+        ordem: order.value, direcao: direction.value, pagina: next,
+      }))
+      if (current === request) { result.value = data; page.value = next }
+    } else {
+      const data = await api<SectorSummary[]>('/setores/resumo?' + query(args))
+      if (current === request) sectors.value = data
+    }
+  } catch (issue) {
+    if (current === request) error.value = (issue as Error).message
+  } finally {
+    if (current === request) loading.value = false
+  }
+}
+
+async function sectorCreated(sector: Reference) {
+  if (references.value) {
+    references.value.setor_id = [...references.value.setor_id, sector]
+      .sort((left, right) => left.nome.localeCompare(right.nome, 'pt-BR'))
+  }
+  for (const key of Object.keys(filters.value) as (keyof typeof filters.value)[]) filters.value[key] = ''
+  search.value = ''
+  await load(1, true)
+}
+
+watch(() => route.fullPath, () => {
+  newSector.value = false
+  if (!['assets', 'sector-assets'].includes(String(route.name))) return
+  for (const key of Object.keys(filters.value) as (keyof typeof filters.value)[]) {
+    const value = route.query[key]
+    filters.value[key] = typeof value === 'string' ? value : ''
+  }
+  search.value = typeof route.query.q === 'string' ? route.query.q : ''
+  void load(1, true)
+}, { immediate: true })
+</script>
+
+<template>
+  <RouterLink v-if="inSector" class="back-link" :to="{ name: 'assets', query: applied }"><ArrowLeft :size="16" /> Todos os setores</RouterLink>
+  <div class="page-heading">
+    <div><h1>{{ inSector ? sectorName : 'Patrimônios' }}</h1><p>{{ inSector ? 'Bens deste setor, agrupados por categoria.' : 'Abra um setor para ver os bens por categoria.' }}</p></div>
+    <RouterLink v-if="inSector && references && route.params.setor !== 'sem-setor'" class="button primary" :to="{ name: 'create', query: { setor: String(route.params.setor) } }"><Plus :size="18" /> Cadastrar bem</RouterLink>
+    <button v-else-if="!inSector && session.user?.perfil === 'TITULAR'" class="button primary" type="button"
+      :aria-expanded="newSector" aria-controls="new-sector-form" @click="newSector = !newSector"><Plus :size="18" /> {{ newSector ? 'Fechar cadastro de setor' : 'Novo setor' }}</button>
+  </div>
+  <div v-if="!inSector && newSector" id="new-sector-form"><ReferenceForm kind="setor" @created="sectorCreated" /></div>
+  <form class="panel filter-panel" @submit.prevent="load(1, true)">
+    <div class="filter-grid">
+      <label>Pesquisa<input v-model="search" maxlength="160" placeholder="Nome, patrimônio ou série"></label>
+      <label v-if="inSector">Ordenar dentro da categoria por<select v-model="order"><option value="nome">Nome</option><option value="numero_patrimonio">Número patrimonial</option><option value="criado_em">Data de cadastro</option><option value="valor_aquisicao">Valor de aquisição</option></select></label>
+      <label v-if="inSector">Direção<select v-model="direction"><option value="asc">Crescente</option><option value="desc">Decrescente</option></select></label>
+    </div>
+    <AssetFilters v-model="filters" :references="references" :hide-sector="inSector" />
+    <button class="button secondary" :disabled="loading"><Search :size="17" /> Pesquisar</button>
+  </form>
+  <p v-if="loading" class="panel empty" role="status">Carregando patrimônios…</p>
+  <p v-else-if="error" class="error" role="alert">{{ error }}</p>
+  <template v-else-if="!inSector">
+    <div v-if="sectors.length" class="sector-cards">
+      <article v-for="sector in sectors" :key="sector.id ?? 'sem-setor'" class="panel sector-card">
+        <RouterLink class="sector-card-link"
+          :to="{ name: 'sector-assets', params: { setor: sector.id ?? 'sem-setor' }, query: { ...applied, setor_id: undefined } }">
+          <span class="metric-icon"><Building2 :size="20" aria-hidden="true" /></span>
+          <span><strong>{{ sector.nome }}</strong><small>{{ number.format(sector.total) }} {{ sector.total === 1 ? 'bem' : 'bens' }}</small></span>
+          <ArrowRight :size="18" aria-hidden="true" />
+        </RouterLink>
+        <RouterLink v-if="sector.id !== null" class="button secondary sector-card-action"
+          :to="{ name: 'create', query: { setor: String(sector.id) } }" :aria-label="'Cadastrar bem em ' + sector.nome">
+          <Plus :size="16" aria-hidden="true" /> Cadastrar bem
+        </RouterLink>
+      </article>
+    </div>
+    <p v-else class="panel empty" role="status">Nenhum patrimônio encontrado.</p>
+  </template>
+  <section v-else class="panel">
+    <p v-if="!result.itens.length" class="empty" role="status">Nenhum patrimônio encontrado neste setor.</p>
+    <template v-else>
+      <div class="sector-blocks">
+        <section v-for="block in categoryBlocks" :key="block.id ?? 'sem-categoria'" class="sector-block">
+          <h2>{{ block.name }}</h2>
+          <div class="table-wrap"><table :aria-label="'Bens · ' + block.name">
+            <thead><tr><th scope="col">Patrimônio</th><th scope="col">Nome</th><th scope="col">Conservação</th><th scope="col">Valor de aquisição</th><th v-if="block.id === null" scope="col">Categoria</th></tr></thead>
+            <tbody><tr v-for="asset in block.items" :key="asset.id">
+              <td>{{ asset.numero_patrimonio }}</td><td><RouterLink :to="{ name: 'detail', params: { id: asset.id } }">{{ asset.nome }}</RouterLink></td>
+              <td>{{ asset.estado_conservacao ?? 'Não informado' }}</td><td>{{ money(asset.valor_aquisicao) }}</td>
+              <td v-if="block.id === null"><RouterLink :to="{ name: 'edit', params: { id: asset.id } }" :aria-label="'Categorizar ' + asset.nome">Categorizar bem</RouterLink></td>
+            </tr></tbody>
+          </table></div>
+        </section>
+      </div>
+      <div class="pagination"><span>{{ number.format(result.total) }} registros · Página {{ page }} de {{ pages }}</span><button class="icon-button" :disabled="page === 1" aria-label="Página anterior" @click="load(page - 1)"><ArrowLeft :size="18" /></button><button class="icon-button" :disabled="page >= pages" aria-label="Próxima página" @click="load(page + 1)"><ArrowRight :size="18" /></button></div>
+    </template>
+  </section>
+</template>

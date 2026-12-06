@@ -1,0 +1,152 @@
+"""Executa o fluxo real com ChromeDriver e um banco exclusivo para navegador."""
+import os
+from contextlib import suppress
+from decimal import Decimal
+from pathlib import Path
+from secrets import token_urlsafe
+from subprocess import DEVNULL, Popen
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+
+import httpx
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from siga.config import database_url, demo, engine, origin
+from siga.auth import password_hash
+from siga.demo import add_demo
+from siga.models import Asset, History, LoginSession
+
+ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+
+
+def wait_for(callback):
+    deadline = monotonic() + 15
+    while monotonic() < deadline:
+        if result := callback():
+            return result
+        sleep(0.1)
+    raise AssertionError("Tempo esgotado aguardando estado do navegador.")
+
+
+def run_flow(client, passwords, sector_id, baseline):
+    with TemporaryDirectory(prefix="siga-chrome-") as profile:
+        capabilities = {
+            "browserName": "chrome",
+            "goog:chromeOptions": {
+                "binary": os.environ["SIGA_CHROME"],
+                "args": ["--headless", "--disable-gpu", "--disable-dev-shm-usage",
+                         "--disable-background-networking", "--no-first-run",
+                         f"--user-data-dir={profile}", "--window-size=1440,1000"],
+            },
+        }
+        if os.getenv("SIGA_CHROME_NO_SANDBOX") == "1":
+            capabilities["goog:chromeOptions"]["args"].append("--no-sandbox")
+        response = client.post("/session", json={"capabilities": {"alwaysMatch": capabilities}})
+        response.raise_for_status()
+        prefix = "/session/" + response.json()["value"]["sessionId"]
+
+        def call(method, path, body=None):
+            response = client.request(method, prefix + path, json=body)
+            if response.status_code == 404:
+                return None
+            response.raise_for_status()
+            return response.json()["value"]
+
+        def find(selector):
+            item = wait_for(lambda: call("POST", "/element", {"using": "css selector", "value": selector}))
+            return "/element/" + item[ELEMENT]
+
+        def script(source, *args):
+            return call("POST", "/execute/sync", {"script": source, "args": list(args)})
+
+        def click(selector):
+            call("POST", find(selector) + "/click", {})
+
+        def fill(selector, value):
+            path = find(selector)
+            call("POST", path + "/clear", {})
+            call("POST", path + "/value", {"text": value})
+
+        def body_mentions(value):
+            wait_for(lambda: script("return document.body.innerText.includes(arguments[0])", value))
+
+        try:
+            call("POST", "/url", {"url": origin + "/patrimonios"})
+            wait_for(lambda: call("GET", "/url").endswith("/entrar"))
+            fill("input[autocomplete=username]", "estagiario.demo")
+            fill("input[type=password]", passwords[1])
+            click("form button")
+            body_mentions("Total de patrimônios")
+            find(".metric strong")
+            click("[aria-label='Ativar tema escuro']")
+            assert script("return document.documentElement.dataset.theme") == "dark"
+            call("POST", "/refresh", {})
+            find(".metric strong")
+            assert script("return document.documentElement.dataset.theme") == "dark"
+            click("[aria-label='Ativar tema claro']")
+            click("a[href='/patrimonios']")
+            click("a[href='/patrimonios/novo']")
+            number = "0000" + token_urlsafe(6)
+            fill("form input[maxlength='80']", number)
+            fill("form input[maxlength='160']", "Patrimônio do teste de navegador")
+            script("""const select = [...document.querySelectorAll('form select')]
+                .find(el => el.options[0].text.includes('setor autorizado'));
+                select.value = arguments[0];
+                select.dispatchEvent(new Event('change', {bubbles: true}));""", str(sector_id))
+            fill("[inputmode=decimal]", "12,50")
+            click("form button.primary")
+            body_mentions("Patrimônio cadastrado.")
+            body_mentions(number)
+            click("a[href$='/editar']")
+            fill("[inputmode=decimal]", "30,75")
+            click("form button.primary")
+            body_mentions("Alterações salvas.")
+            body_mentions("30,75")
+            call("POST", "/url", {"url": origin + "/"})
+            body_mentions(format(baseline + Decimal("30.75"), ",.2f").translate(str.maketrans(".,", ",.")))
+            find(".chart svg")
+            assert script("return document.querySelectorAll('.chart svg').length") >= 5
+            with Session(engine) as db:
+                asset = db.scalar(select(Asset).where(Asset.numero_patrimonio == number))
+                events = db.scalars(select(History).where(History.bem_id == asset.id).order_by(History.versao)).all()
+                assert [event.operacao for event in events] == ["INCLUSAO", "EDICAO"]
+                assert events[-1].depois["valor_aquisicao"] == "30.75"
+            click("[aria-label='Sair']")
+            body_mentions("Entrar no SIGA")
+        finally:
+            with suppress(httpx.TimeoutException):
+                client.delete(prefix, timeout=3).raise_for_status()
+
+
+def main():
+    if not demo or not database_url.database.endswith("_browser_test"):
+        raise SystemExit("Use um banco dedicado com sufixo _browser_test e SIGA_DEMO=true.")
+    passwords = [token_urlsafe(24), token_urlsafe(24)]
+    with Session(engine) as db:
+        users, sector = add_demo(db, passwords)
+        baseline = db.scalar(select(func.coalesce(func.sum(Asset.valor_aquisicao), 0)))
+        for user, password in zip(users, passwords, strict=True):
+            user.senha_hash = password_hash(password)
+        db.execute(delete(LoginSession))
+        db.commit()
+        sector_id = sector.id
+    driver = Path(os.environ["SIGA_CHROMEDRIVER"])
+    process = Popen([str(driver), "--port=9515", "--allowed-ips=127.0.0.1"], stdout=DEVNULL, stderr=DEVNULL)
+    with httpx.Client(base_url="http://127.0.0.1:9515", timeout=30, trust_env=False) as client:
+        def ready():
+            try:
+                return client.get("/status").is_success
+            except httpx.ConnectError:
+                return False
+        try:
+            wait_for(ready)
+            run_flow(client, passwords, sector_id, baseline)
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+    print("Fluxo de navegador verificado: login, temas, ficha, histórico, dashboard e logout.")
+
+
+if __name__ == "__main__":
+    main()
