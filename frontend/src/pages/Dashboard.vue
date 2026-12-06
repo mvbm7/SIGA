@@ -27,6 +27,23 @@ const disposalPoints = computed<Point[]>(() => {
   return [{ nome: 'Descartado', cor: 'descarte', total: discarded, percentual: discarded / total * 100 },
     { nome: 'Demais situações', total: total - discarded, percentual: (total - discarded) / total * 100 }]
 })
+const conservationColors = new Map<string, Point['cor']>([
+  ['bom', 'conservacao-bom'],
+  ['regular', 'conservacao-regular'],
+  ['ruim', 'conservacao-ruim'],
+  ['não informado', 'conservacao-ausente'],
+])
+const distributions = computed(() => {
+  const groups = data.value?.distribuicoes
+  if (!groups) return undefined
+  return {
+    ...groups,
+    conservacao: groups.conservacao.map(point => ({
+      ...point,
+      cor: point.ausente ? 'conservacao-ausente' : conservationColors.get(point.nome.trim().toLocaleLowerCase('pt-BR')),
+    })),
+  }
+})
 const loading = ref(true)
 const error = ref('')
 async function load() {
@@ -69,7 +86,7 @@ onMounted(load)
   <template v-if="data">
     <PatrimonySummary :data="data" />
     <div class="charts-grid">
-      <ChartPanel v-for="group in groups" :key="group.key" :title="group.title" :subtitle="group.subtitle" :points="data.distribuicoes[group.key]" :kind="group.kind">
+      <ChartPanel v-for="group in groups" :key="group.key" :title="group.title" :subtitle="group.subtitle" :points="distributions?.[group.key] ?? []" :kind="group.kind">
         <template #group="{ point }">
           <RouterLink v-if="point.chave != null" :to="assetsFor(group.field, point)">{{ point.nome }}</RouterLink>
           <span v-else>{{ point.nome }}</span>

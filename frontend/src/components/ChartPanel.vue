@@ -34,7 +34,7 @@ const chartOptions = computed<EChartsCoreOption>(() => {
   const entries = props.points.map((point, index) => ({
     id: point.ausente ? "sem-classificacao" : String(point.chave ?? point.nome),
     name: point.nome, value: point.total, index,
-    itemStyle: point.cor === 'descarte' ? { color: css.getPropertyValue('--chart-discarded').trim() } : undefined,
+    itemStyle: point.cor ? { color: css.getPropertyValue('--chart-' + point.cor).trim() } : undefined,
   }))
   const category = { type: 'category', data: entries.map(entry => entry.name), axisLabel: { width: 112, overflow: 'truncate', color: text }, axisLine: { lineStyle: { color: grid } } }
   const value = { type: 'value', minInterval: 1, axisLabel: { color: text }, splitLine: { lineStyle: { color: grid } } }

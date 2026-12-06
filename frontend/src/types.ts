@@ -40,7 +40,7 @@ export interface References {
   estados: string[]
 }
 
-export interface Point { cor?: 'descarte'; chave?: number | string | null; nome: string; total: number; percentual?: number; ausente?: boolean }
+export interface Point { cor?: 'descarte' | 'conservacao-bom' | 'conservacao-regular' | 'conservacao-ruim' | 'conservacao-ausente'; chave?: number | string | null; nome: string; total: number; percentual?: number; ausente?: boolean }
 export interface TeamMonth {
   mes: string
   cadastros: number

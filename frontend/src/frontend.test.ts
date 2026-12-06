@@ -273,6 +273,10 @@ it('alterna a série mensal e oferece exportações na tela de relatórios', asy
   fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
     : url.endsWith('/referencias') ? answer(references) : answer({
       ...data, total: 7, descartados: 1,
+      distribuicoes: { ...data.distribuicoes, conservacao: [
+        { nome: 'Ruim', total: 2 }, { nome: 'BOM', total: 2 }, { nome: 'Regular', total: 2 },
+        { nome: 'Não informado', total: 1, ausente: true },
+      ] },
       atividade: [{ mes: '2026-12', cadastros: 7, edicoes: 2, planilhas: 1, bens_importados: 4, conferencias: 3 }],
     }))
   const { global } = await setup('/relatorios')
@@ -280,6 +284,10 @@ it('alterna a série mensal e oferece exportações na tela de relatórios', asy
   await flushPromises()
   expect(wrapper.get('h1').text()).toBe('Relatórios e indicadores')
   expect(wrapper.find('a[href*="/patrimonio/pdf"]').exists()).toBe(true)
+  const conservation = wrapper.findAllComponents(ChartPanel).find(chart => chart.props('title') === 'Estado de conservação')
+  expect(conservation?.props('points').map(point => point.cor)).toEqual([
+    'conservacao-ruim', 'conservacao-bom', 'conservacao-regular', 'conservacao-ausente',
+  ])
   const activity = wrapper.findAllComponents(ChartPanel).find(chart => String(chart.props('title')).startsWith('Atividade'))
   expect(activity?.props('points')).toEqual([{ nome: '2026-12', total: 7 }])
   const planilhas = wrapper.findAll('button').find(button => button.text() === 'Planilhas confirmadas')
