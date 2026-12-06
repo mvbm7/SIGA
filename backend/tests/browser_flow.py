@@ -33,6 +33,8 @@ def run_flow(client, passwords, sector_id, baseline):
     with TemporaryDirectory(prefix="siga-chrome-") as profile:
         capabilities = {
             "browserName": "chrome",
+            "pageLoadStrategy": "eager",
+            "goog:loggingPrefs": {"browser": "ALL"},
             "goog:chromeOptions": {
                 "binary": os.environ["SIGA_CHROME"],
                 "args": ["--headless", "--disable-gpu", "--disable-dev-shm-usage",
@@ -69,11 +71,41 @@ def run_flow(client, passwords, sector_id, baseline):
             call("POST", path + "/value", {"text": value})
 
         def body_mentions(value):
-            wait_for(lambda: script("return document.body.innerText.includes(arguments[0])", value))
+            try:
+                wait_for(lambda: script("return document.body.innerText.includes(arguments[0])", value))
+            except AssertionError as error:
+                heading = script("return document.querySelector('h1')?.textContent")
+                alert = script("return document.querySelector('[role=alert]')?.textContent")
+                print("Console:", call("POST", "/log", {"type": "browser"}))
+                print("Estado do formulário:", script("return document.querySelector('form button')?.textContent"))
+                raise AssertionError(f"Texto esperado: {value!r}. Tela: {heading!r}. Alerta: {alert!r}.") from error
+
+        def button(label):
+            path = wait_for(lambda: call("POST", "/element", {
+                "using": "xpath", "value": f"//button[normalize-space(.)='{label}']",
+            }))
+            call("POST", "/element/" + path[ELEMENT] + "/click", {})
+
+        def accessibility(label):
+            source = os.getenv("SIGA_AXE_SCRIPT")
+            if not source:
+                return
+            script(Path(source).read_text())
+            result = call("POST", "/execute/async", {"args": [], "script": """
+                const done = arguments[0];
+                const animations = document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime));
+                Promise.allSettled(animations.map(a => a.finished))
+                  .then(() => axe.run({runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}}))
+                  .then(({violations}) => done(violations.map(({id, nodes}) => [id, nodes.map(n => n.target)])))
+                  .catch(error => done(String(error)));
+            """})
+            print(f"Acessibilidade ({label}): {result}")
+            assert result == []
 
         try:
             call("POST", "/url", {"url": origin + "/patrimonios"})
             wait_for(lambda: call("GET", "/url").endswith("/entrar"))
+            accessibility("login")
             fill("input[autocomplete=username]", "estagiario.demo")
             fill("input[type=password]", passwords[1])
             click("form button")
@@ -81,6 +113,7 @@ def run_flow(client, passwords, sector_id, baseline):
             find(".metric strong")
             click("[aria-label='Ativar tema escuro']")
             assert script("return document.documentElement.dataset.theme") == "dark"
+            accessibility("indicadores no tema escuro")
             call("POST", "/refresh", {})
             find(".metric strong")
             assert script("return document.documentElement.dataset.theme") == "dark"
@@ -112,6 +145,45 @@ def run_flow(client, passwords, sector_id, baseline):
                 assert events[-1].depois["valor_aquisicao"] == "30.75"
             click("[aria-label='Sair']")
             body_mentions("Entrar no SIGA")
+            fill("input[autocomplete=username]", "titular.demo")
+            fill("input[type=password]", passwords[0])
+            click("form button")
+            body_mentions("Total de patrimônios")
+            click("a[href='/patrimonios']")
+            button("Prédios e salas")
+            fill("form[aria-label='Cadastrar prédio'] input", "Prédio do navegador")
+            click("form[aria-label='Cadastrar prédio'] button")
+            body_mentions("Prédio cadastrado.")
+            wait_for(lambda: script("return !!document.querySelector('option') && [...document.querySelectorAll('option')].some(el => el.text === 'Prédio do navegador')"))
+            script("""const el = document.querySelector("form[aria-label='Cadastrar sala'] select");
+                el.selectedIndex = [...el.options].findIndex(option => option.text === 'Prédio do navegador');
+                el.dispatchEvent(new Event('change', {bubbles: true}));""")
+            fill("form[aria-label='Cadastrar sala'] input", "Sala do navegador")
+            click("form[aria-label='Cadastrar sala'] button")
+            body_mentions("Sala cadastrada.")
+            call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride", "params": {
+                "width": 360, "height": 800, "deviceScaleFactor": 1, "mobile": False,
+            }})
+            assert script("return document.documentElement.scrollWidth <= innerWidth")
+            accessibility("prédios e salas em tela estreita")
+            call("POST", "/goog/cdp/execute", {"cmd": "Emulation.clearDeviceMetricsOverride", "params": {}})
+            click("a[href='/auditoria']")
+            button("Abrir sessão")
+            fill("input[placeholder='Nome, patrimônio ou série']", number)
+            button("Buscar")
+            body_mentions(number)
+            click("input[type=checkbox]")
+            fill("input[maxlength='160']:not([placeholder])", "Auditoria de navegador")
+            button("Confirmar abertura")
+            body_mentions("Auditoria de navegador · Aberta")
+            click("input[type=checkbox]")
+            button("Encerrar sessão")
+            body_mentions("Auditoria de navegador · Incompleto")
+            accessibility("inspeção de auditoria")
+            button("Aprovar resultado")
+            body_mentions("Resultado aprovado em")
+            button("Reabrir sessão")
+            body_mentions("Auditoria de navegador · Aberta")
         finally:
             with suppress(httpx.TimeoutException):
                 client.delete(prefix, timeout=3).raise_for_status()
@@ -143,7 +215,7 @@ def main():
         finally:
             process.terminate()
             process.wait(timeout=10)
-    print("Fluxo de navegador verificado: login, temas, ficha, histórico, dashboard e logout.")
+    print("Fluxo de navegador verificado: login, temas, ficha, histórico, dashboard, logout, prédios, salas, auditoria e inspeção.")
 
 
 if __name__ == "__main__":

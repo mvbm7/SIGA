@@ -2,12 +2,14 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, ForeignKey, Identity, CheckConstraint, String, func, or_, select
+from sqlalchemy import DateTime, ForeignKey, Identity, CheckConstraint, String, UniqueConstraint, func, or_, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .auth import CurrentUser, DB, now, require_origin
-from .models import Asset, Base, User
+from .models import Asset, Base
 from .schemas import ReferenceID, ShortText
 
 router = APIRouter(prefix="/auditorias")
@@ -55,6 +57,35 @@ class AuditCheckEvent(Base):
     ocorrido_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
 
 
+class AuditLifecycleEvent(Base):
+    __tablename__ = "evento_sessao_auditoria"
+    __table_args__ = (
+        UniqueConstraint("sessao_id", "encerramento_em", "acao"),
+        CheckConstraint("acao IN ('REABERTURA', 'APROVACAO')"),
+        CheckConstraint("(acao = 'APROVACAO') = (resultado IS NOT NULL)"),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    sessao_id: Mapped[int] = mapped_column(ForeignKey("sessao_auditoria.id"))
+    autor_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
+    encerramento_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ocorrido_em: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    acao: Mapped[str] = mapped_column(String(10))
+    resultado: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+
+
+class ClosedResult(BaseModel):
+    encerrada_em: datetime
+
+
+ITEM_FIELDS = ("bem_id", "numero", "nome", "status", "conferente_id", "conferido_em", "divergencia", "observacao")
+
+
+def session_items(db, session_id):
+    rows = db.scalars(select(AuditItem).where(AuditItem.sessao_id == session_id).order_by(AuditItem.nome, AuditItem.bem_id))
+    return [{key: getattr(item, key) for key in ITEM_FIELDS} for item in rows]
+
+
 class Opening(BaseModel):
     titulo: ShortText
     bens: list[ReferenceID] = Field(min_length=1, max_length=5000)
@@ -80,9 +111,25 @@ def session_for(db, session_id, lock=False):
     session = db.scalar(query.with_for_update() if lock else query)
     if session is None:
         raise HTTPException(404, "Sessão de auditoria não encontrada.")
-    if lock and session.status != "ABERTA":
-        raise HTTPException(409, "A sessão já foi encerrada.")
     return session
+
+
+def require_open(session):
+    if session.status != "ABERTA":
+        raise HTTPException(409, "A sessão já foi encerrada.")
+
+
+def require_closed_result(session, body):
+    if session.encerrada_em is None or session.encerrada_em != body.encerrada_em:
+        raise HTTPException(409, "O resultado foi alterado. Recarregue a sessão.")
+
+
+def approval_for(db, session):
+    return db.scalar(select(AuditLifecycleEvent).where(
+        AuditLifecycleEvent.sessao_id == session.id,
+        AuditLifecycleEvent.encerramento_em == session.encerrada_em,
+        AuditLifecycleEvent.acao == "APROVACAO",
+    ))
 
 
 def summary(row):
@@ -104,9 +151,9 @@ def get_session(session_id: int, db: DB, user: CurrentUser):
     session = session_for(db, session_id)
     if session.status != "ABERTA" and session.titular_id != user.id:
         raise HTTPException(403, "Consulta a esta sessão encerrada indisponível para esta conta.")
-    items = db.scalars(select(AuditItem).where(AuditItem.sessao_id == session_id).order_by(AuditItem.nome, AuditItem.bem_id))
-    fields = ("bem_id", "numero", "nome", "status", "conferente_id", "conferido_em", "divergencia", "observacao")
-    return {**summary(session), "itens": [{key: getattr(item, key) for key in fields} for item in items]}
+    approval = approval_for(db, session) if session.encerrada_em is not None else None
+    return {**summary(session), "itens": session_items(db, session_id),
+            "inspecao": {"autor_id": approval.autor_id, "aprovada_em": approval.ocorrido_em} if approval else None}
 
 
 @router.post("", status_code=201, dependencies=[Depends(require_origin)])
@@ -127,7 +174,7 @@ def open_session(body: Opening, db: DB, user: CurrentUser):
 @router.put("/{session_id}/itens/{asset_id}", dependencies=[Depends(require_origin)])
 def check_item(session_id: int, asset_id: int, body: Check, db: DB, user: CurrentUser):
     titular(user)
-    session_for(db, session_id, lock=True)
+    require_open(session_for(db, session_id, lock=True))
     item = db.get(AuditItem, (session_id, asset_id))
     if item is None:
         raise HTTPException(404, "Bem não incluído nesta sessão.")
@@ -146,6 +193,7 @@ def close_session(session_id: int, body: Closing, db: DB, user: CurrentUser):
     session = session_for(db, session_id, lock=True)
     if session.titular_id != user.id:
         raise HTTPException(403, "Somente o titular que abriu a sessão pode encerrá-la.")
+    require_open(session)
     pending = list(db.scalars(select(AuditItem).where(AuditItem.sessao_id == session_id, AuditItem.status == "PENDENTE")))
     if pending and not body.incompleto:
         raise HTTPException(409, "Registre os resultados ou confirme o encerramento como Incompleto.")
@@ -155,3 +203,42 @@ def close_session(session_id: int, body: Closing, db: DB, user: CurrentUser):
     session.encerrada_em = now()
     db.commit()
     return summary(session)
+
+
+@router.post("/{session_id}/reabrir", dependencies=[Depends(require_origin)])
+def reopen_session(session_id: int, body: ClosedResult, db: DB, user: CurrentUser):
+    titular(user)
+    session = session_for(db, session_id, lock=True)
+    if session.titular_id != user.id:
+        raise HTTPException(403, "Somente o titular que abriu a sessão pode reabri-la.")
+    if session.status != "INCOMPLETO":
+        raise HTTPException(409, "Somente sessões incompletas podem ser reabertas.")
+    require_closed_result(session, body)
+    db.add(AuditLifecycleEvent(sessao_id=session.id, autor_id=user.id, acao="REABERTURA",
+                               encerramento_em=session.encerrada_em, ocorrido_em=now()))
+    db.execute(update(AuditItem).where(AuditItem.sessao_id == session_id, AuditItem.status == "INCOMPLETO")
+               .values(status="PENDENTE"))
+    session.status = "ABERTA"
+    session.encerrada_em = None
+    db.commit()
+    return summary(session)
+
+
+@router.post("/{session_id}/inspecao/aprovar", dependencies=[Depends(require_origin)])
+def approve_inspection(session_id: int, body: ClosedResult, db: DB, user: CurrentUser):
+    titular(user)
+    session = session_for(db, session_id, lock=True)
+    if session.titular_id != user.id:
+        raise HTTPException(403, "Consulta a esta sessão encerrada indisponível para esta conta.")
+    require_closed_result(session, body)
+    approval = approval_for(db, session)
+    if approval is None:
+        approval = AuditLifecycleEvent(
+            sessao_id=session.id, autor_id=user.id, acao="APROVACAO", encerramento_em=session.encerrada_em,
+            ocorrido_em=now(), resultado=jsonable_encoder({
+                "status": session.status, "itens": session_items(db, session_id),
+            }),
+        )
+        db.add(approval)
+        db.commit()
+    return {"autor_id": approval.autor_id, "aprovada_em": approval.ocorrido_em}

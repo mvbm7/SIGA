@@ -4,14 +4,15 @@ import { api, query } from '../services/api'
 import { useSession } from '../stores/session'
 import type { Asset } from '../types'
 
-interface Session { id: number; titulo: string; status: string; titular_id: number }
+interface Session { id: number; titulo: string; status: string; titular_id: number; encerrada_em: string | null }
+interface Approval { autor_id: number; aprovada_em: string }
 interface Item { bem_id: number; numero: string; nome: string; status: string; divergencia: string | null; observacao: string | null }
 const labels: Record<string, string> = { ABERTA: 'Aberta', CONCLUIDA: 'Concluída', INCOMPLETO: 'Incompleto', PENDENTE: 'Pendente', ENCONTRADO: 'Encontrado', NAO_ENCONTRADO: 'Não encontrado' }
 const user = useSession()
 const list = ref<Session[]>([])
 const total = ref(0)
 const page = ref(1)
-const current = ref<(Session & { itens: Item[] })>()
+const current = ref<(Session & { itens: Item[]; inspecao: Approval | null })>()
 const setup = ref(false)
 const title = ref('')
 const search = ref('')
@@ -85,6 +86,17 @@ async function close() {
   })
   await detail(current.value.id)
 }
+async function actOnResult(action: 'reabrir' | 'inspecao/aprovar') {
+  if (!current.value?.encerrada_em) return
+  await api(`/auditorias/${current.value.id}/${action}`, {
+    method: 'POST', body: JSON.stringify({ encerrada_em: current.value.encerrada_em }),
+  })
+  await detail(current.value.id)
+}
+const inspectionDate = computed(() => current.value?.inspecao
+  ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    .format(new Date(current.value.inspecao.aprovada_em))
+  : '')
 onMounted(() => load())
 </script>
 
@@ -128,6 +140,16 @@ onMounted(() => load())
         <label v-if="pending" class="audit-checkbox"><input type="checkbox" v-model="incomplete"> Marcar a sessão e os bens pendentes como Incompleto</label>
         <button class="button secondary" :disabled="busy || Boolean(pending && !incomplete)">Encerrar sessão</button>
       </form>
+      <section v-if="current.status !== 'ABERTA' && current.titular_id === user.user?.id" class="stack">
+        <h3>Inspeção do resultado</h3>
+        <p v-if="current.inspecao" role="status">Resultado aprovado em {{ inspectionDate }}.</p>
+        <div class="actions">
+          <button v-if="!current.inspecao" type="button" class="button primary" :disabled="busy"
+            @click="run(() => actOnResult('inspecao/aprovar'))">Aprovar resultado</button>
+          <button v-if="current.status === 'INCOMPLETO'" type="button" class="button secondary" :disabled="busy"
+            @click="run(() => actOnResult('reabrir'))">Reabrir sessão</button>
+        </div>
+      </section>
     </section>
   </template>
   <section v-else class="panel stack">

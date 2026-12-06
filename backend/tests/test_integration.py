@@ -61,7 +61,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0006"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -182,6 +182,39 @@ def test_auditoria_permissoes_e_encerramento(client, scenario):
     states = {item["bem_id"]: item["status"] for item in client.get(url).json()["itens"]}
     assert states == {ids[0]: "ENCONTRADO", ids[1]: "INCOMPLETO"}
     assert client.put(f"{url}/itens/{ids[1]}", json={"status": "ENCONTRADO"}).status_code == 409
+
+    detail = client.get(url).json()
+    closed = {"encerrada_em": detail["encerrada_em"]}
+    approve = url + "/inspecao/aprovar"
+    reopen = url + "/reabrir"
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.post(approve, json=closed).status_code == 403
+    assert client.post(reopen, json=closed).status_code == 403
+    assert client.post("/api/auth/login", json={"login": other_login, "senha": other_password}).status_code == 200
+    assert client.post(reopen, json=closed).status_code == 403
+    assert client.post(approve, json=closed).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    approval = client.post(approve, json=closed)
+    assert approval.status_code == 200, approval.text
+    assert client.post(approve, json=closed).json() == approval.json()
+    assert client.get(url).json()["inspecao"] == approval.json()
+    assert client.post(reopen, json=closed).json()["status"] == "ABERTA"
+    detail = client.get(url).json()
+    items = {item["bem_id"]: item for item in detail["itens"]}
+    assert items[ids[0]]["divergencia"] == "Identificação revisada"
+    assert items[ids[1]]["status"] == "PENDENTE"
+    assert detail["inspecao"] is None
+    assert client.post(approve, json=closed).status_code == 409
+    assert client.put(f"{url}/itens/{ids[1]}", json={"status": "ENCONTRADO"}).status_code == 200
+    finished = client.post(url + "/encerrar", json={}).json()
+    assert finished["status"] == "CONCLUIDA"
+    assert client.post(approve, json=closed).status_code == 409
+    assert client.post(reopen, json={"encerrada_em": finished["encerrada_em"]}).status_code == 409
+    with Session(engine) as db:
+        events = db.execute(text("SELECT acao, resultado FROM evento_sessao_auditoria WHERE sessao_id = :id ORDER BY id"),
+                            {"id": opened.json()["id"]}).all()
+    assert [row.acao for row in events] == ["APROVACAO", "REABERTURA"]
+    assert events[0].resultado["status"] == "INCOMPLETO"
 
 
 def test_historico_janela_e_exportacao(client, scenario, monkeypatch):
@@ -443,3 +476,33 @@ def test_intelligence_permissions_aggregates_and_fallback(client, scenario, monk
     data = client.post("/api/analise", json={"pergunta": "Quantos bens estão descartados?"}).json()
     assert data["modelo"] is None
     assert data["dados"][0]["rotulo"].endswith("Descartado")
+
+
+
+def test_cadastro_de_predios_e_salas(client, scenario):
+    passwords, *_ = scenario
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.post("/api/predios", json={"nome": "Prédio A"}).status_code == 403
+    assert client.post("/api/salas", json={"nome": "Sala 1", "predio_id": 1}).status_code == 403
+
+    assert login(client, "titular", passwords[0]).status_code == 200
+    buildings = []
+    for name in ("Prédio A", "Prédio B"):
+        response = client.post("/api/predios", json={"nome": name})
+        assert response.status_code == 201, response.text
+        buildings.append(response.json())
+    assert client.post("/api/predios", json={"nome": "Prédio A"}).status_code == 409
+    assert client.post("/api/salas", json={"nome": "Sala 1", "predio_id": 1000000}).status_code == 422
+
+    rooms = []
+    for building in buildings:
+        payload = {"nome": "Sala 1", "predio_id": building["id"]}
+        response = client.post("/api/salas", json=payload)
+        assert response.status_code == 201, response.text
+        rooms.append(response.json())
+        assert client.post("/api/salas", json=payload).status_code == 409
+
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    references = client.get("/api/referencias").json()
+    assert all(building in references["predio_id"] for building in buildings)
+    assert all(room in references["sala_id"] for room in rooms)
