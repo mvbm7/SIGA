@@ -50,7 +50,7 @@ describe('Interface SIGA', () => {
     const { router, global } = await setup('/patrimonios')
     expect(router.currentRoute.value.path).toBe('/entrar')
     const wrapper = mount(Login, { global })
-    await wrapper.get('input[autocomplete=username]').setValue('estagiario.demo')
+    await wrapper.get('input[autocomplete=username]').setValue('estagiario.demo@siga.example')
     await wrapper.get('input[type=password]').setValue('senha-ficticia')
     fetchMock.mockResolvedValueOnce(await answer(user))
     await wrapper.get('form').trigger('submit')
@@ -62,11 +62,11 @@ describe('Interface SIGA', () => {
 
   it('apresenta erro de autenticação ao usuário', async () => {
     const { global } = await setup('/entrar')
-    fetchMock.mockResolvedValueOnce(await answer({ detail: 'Login ou senha inválidos.' }, 401))
+    fetchMock.mockResolvedValueOnce(await answer({ detail: 'E-mail ou senha inválidos.' }, 401))
     const wrapper = mount(Login, { global })
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('[role=alert]').text()).toContain('Login ou senha inválidos')
+    expect(wrapper.get('[role=alert]').text()).toContain('E-mail ou senha inválidos')
     wrapper.unmount()
   })
 
@@ -318,12 +318,12 @@ it('bloqueia a tela de cadastro de usuários para o estagiário', async () => {
 
 it('valida confirmação da senha e cadastra uma conta de titular', async () => {
   fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer({ ...user, perfil: 'TITULAR' })
-    : answer({ id: 9, nome: 'Pessoa de teste', login: 'pessoa.teste', perfil: 'TITULAR' }, 201))
+    : answer({ id: 9, nome: 'Pessoa de teste', email: 'pessoa.teste@siga.example', perfil: 'TITULAR' }, 201))
   const { global } = await setup('/usuarios/novo')
   const wrapper = mount(UserRegistration, { global })
-  const [name, username] = wrapper.findAll('input')
+  const [name, email] = wrapper.findAll('input')
   await name.setValue('Pessoa de teste')
-  await username.setValue('pessoa.teste')
+  await email.setValue('pessoa.teste@siga.example')
   await wrapper.get('select').setValue('TITULAR')
   const [password, confirmPassword] = wrapper.findAll('input[type=password]')
   expect(password.attributes('minlength')).toBe('8')
@@ -340,7 +340,7 @@ it('valida confirmação da senha e cadastra uma conta de titular', async () => 
   await confirmPassword.setValue('Senha001')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
-  expect(wrapper.get('[role=status]').text()).toContain('pessoa.teste')
+  expect(wrapper.get('[role=status]').text()).toContain('pessoa.teste@siga.example')
   expect((password.element as HTMLInputElement).value).toBe('')
   expect((confirmPassword.element as HTMLInputElement).value).toBe('')
   wrapper.unmount()

@@ -106,7 +106,7 @@ def run_flow(client, passwords, sector_id, baseline):
             call("POST", "/url", {"url": origin + "/patrimonios"})
             wait_for(lambda: call("GET", "/url").endswith("/entrar"))
             accessibility("login")
-            fill("input[autocomplete=username]", "estagiario.demo")
+            fill("input[autocomplete=username]", "estagiario.demo@siga.example")
             fill("input[type=password]", passwords[1])
             click("form button")
             body_mentions("Bens cadastrados recentemente")
@@ -146,7 +146,7 @@ def run_flow(client, passwords, sector_id, baseline):
                 assert events[-1].depois["valor_aquisicao"] == "30.75"
             click("[aria-label='Sair']")
             body_mentions("Entrar no SIGA")
-            fill("input[autocomplete=username]", "titular.demo")
+            fill("input[autocomplete=username]", "titular.demo@siga.example")
             fill("input[type=password]", passwords[0])
             click("form button")
             body_mentions("Bens cadastrados recentemente")

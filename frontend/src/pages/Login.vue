@@ -6,7 +6,7 @@ import Brand from '../components/Brand.vue'
 import { useSession } from '../stores/session'
 import { useTheme } from '../stores/theme'
 
-const login = ref('')
+const email = ref('')
 const password = ref('')
 const error = ref('')
 const loading = ref(false)
@@ -19,7 +19,7 @@ async function submit() {
   loading.value = true
   error.value = ''
   try {
-    await session.signIn(login.value, password.value)
+    await session.signIn(email.value, password.value)
     await router.replace('/')
   } catch (issue) {
     error.value = (issue as Error).message
@@ -38,7 +38,7 @@ async function submit() {
       <p v-if="route.query.expirada" class="notice" role="status">Sua sessão expirou. Entre novamente.</p>
       <p v-if="route.query.indisponivel" class="notice" role="status">O serviço está temporariamente indisponível.</p>
       <form class="stack" @submit.prevent="submit">
-        <label>Usuário<input v-model="login" autocomplete="username" required maxlength="80"></label>
+        <label>E-mail<input v-model="email" type="email" autocomplete="username" spellcheck="false" required maxlength="254"></label>
         <label>Senha<input v-model="password" type="password" autocomplete="current-password" required maxlength="256"></label>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
         <button class="button primary" :disabled="loading">{{ loading ? 'Entrando…' : 'Entrar' }} <ArrowRight :size="18" /></button>

@@ -32,6 +32,8 @@ def add_demo(db, passwords):
             user = User(login=login, nome=name, perfil=role, senha_hash=password_hash(password))
             db.add(user)
             db.flush()
+        if user.email is None:
+            user.email = login + "@siga.example"
         if db.get(WriteGrant, (user.id, sector.id)) is None:
             db.add(WriteGrant(usuario_id=user.id, setor_id=sector.id))
         users.append(user)
@@ -106,7 +108,7 @@ def main():
         passwords = []
         for login, _, _ in ACCOUNTS:
             existing = db.scalar(select(User.id).where(User.login == login))
-            password = getpass(f"Senha para {login} (mínimo de {MIN_PASSWORD_LENGTH} caracteres): ") if existing is None else ""
+            password = getpass(f"Senha para {login}@siga.example (mínimo de {MIN_PASSWORD_LENGTH} caracteres): ") if existing is None else ""
             if existing is None and not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
                 parser.error(f"A senha deve ter entre {MIN_PASSWORD_LENGTH} e {MAX_PASSWORD_LENGTH} caracteres.")
             passwords.append(password)

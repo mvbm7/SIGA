@@ -54,14 +54,14 @@ def client(scenario):
 
 
 def login(client, profile, password):
-    return client.post("/api/auth/login", json={"login": profile + ".demo", "senha": password})
+    return client.post("/api/auth/login", json={"email": profile + ".demo@siga.example", "senha": password})
 
 
 def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -156,7 +156,8 @@ def test_read_and_write_across_sectors_without_grant(client, scenario):
     assert client.post("/api/bens", json={**payload, "numero_patrimonio": "000015" + token_urlsafe(6), "setor_id": outside}).status_code == 201
 
 
-def test_auditoria_permissoes_e_encerramento(client, scenario):
+def test_auditoria_permissoes_e_encerramento(client, scenario, monkeypatch):
+    from siga.account_email import main as link_email
     from siga.auth import password_hash
     from siga.models import Asset, User
 
@@ -167,6 +168,10 @@ def test_auditoria_permissoes_e_encerramento(client, scenario):
         assert len(ids) == 2
         db.add(User(login=other_login, nome="Outro titular", perfil="TITULAR", senha_hash=password_hash(other_password)))
         db.commit()
+    other_email = other_login + "@siga.example"
+    assert client.post("/api/auth/login", json={"email": other_login, "senha": other_password}).status_code == 401
+    monkeypatch.setattr("sys.argv", ["account_email", other_login, other_email])
+    link_email()
     assert login(client, "estagiario", passwords[1]).status_code == 200
     assert client.post("/api/auditorias", json={"titulo": "Conferência", "bens": ids}).status_code == 403
     assert login(client, "titular", passwords[0]).status_code == 200
@@ -175,7 +180,7 @@ def test_auditoria_permissoes_e_encerramento(client, scenario):
     url = f"/api/auditorias/{opened.json()['id']}"
     assert client.put(f"{url}/itens/{ids[0]}", json={"status": "ENCONTRADO", "divergencia": "Identificação revisada"}).status_code == 200
     assert client.post(url + "/encerrar", json={}).status_code == 409
-    assert client.post("/api/auth/login", json={"login": other_login, "senha": other_password}).status_code == 200
+    assert client.post("/api/auth/login", json={"email": other_email, "senha": other_password}).status_code == 200
     assert client.post(url + "/encerrar", json={"incompleto": True}).status_code == 403
     assert login(client, "titular", passwords[0]).status_code == 200
     assert client.post(url + "/encerrar", json={"incompleto": True}).json()["status"] == "INCOMPLETO"
@@ -190,7 +195,7 @@ def test_auditoria_permissoes_e_encerramento(client, scenario):
     assert login(client, "estagiario", passwords[1]).status_code == 200
     assert client.post(approve, json=closed).status_code == 403
     assert client.post(reopen, json=closed).status_code == 403
-    assert client.post("/api/auth/login", json={"login": other_login, "senha": other_password}).status_code == 200
+    assert client.post("/api/auth/login", json={"email": other_email, "senha": other_password}).status_code == 200
     assert client.post(reopen, json=closed).status_code == 403
     assert client.post(approve, json=closed).status_code == 403
     assert login(client, "titular", passwords[0]).status_code == 200
@@ -438,7 +443,7 @@ def test_only_titular_can_create_both_account_profiles(client, scenario):
     passwords, *_ = scenario
     password = token_urlsafe(6)
     assert len(password) == 8
-    body = {"nome": "Nova pessoa de teste", "login": "NOVA.PESSOA", "perfil": "ESTAGIARIO", "senha": password}
+    body = {"nome": "Nova pessoa de teste", "email": "NOVA.PESSOA@SIGA.EXAMPLE", "perfil": "ESTAGIARIO", "senha": password}
     assert client.post("/api/usuarios", json=body).status_code == 401
     assert login(client, "estagiario", passwords[1]).status_code == 200
     assert client.post("/api/usuarios", json=body).status_code == 403
@@ -446,19 +451,20 @@ def test_only_titular_can_create_both_account_profiles(client, scenario):
     author_id = client.get("/api/auth/me").json()["id"]
     assert client.post("/api/usuarios", json={**body, "senha": password[:-1]}).status_code == 422
     assert client.post("/api/usuarios", json={**body, "perfil": "ADMIN"}).status_code == 422
+    assert client.post("/api/usuarios", json={**body, "email": "sem-arroba"}).status_code == 422
     created = client.post("/api/usuarios", json=body)
     assert created.status_code == 201
-    assert set(created.json()) == {"id", "nome", "login", "perfil"}
-    assert created.json()["login"] == "nova.pessoa"
-    assert client.post("/api/usuarios", json={**body, "login": "nova.pessoa"}).status_code == 409
-    second = client.post("/api/usuarios", json={**body, "login": "novo.titular", "perfil": "TITULAR"})
+    assert set(created.json()) == {"id", "nome", "email", "perfil"}
+    assert created.json()["email"] == "nova.pessoa@siga.example"
+    assert client.post("/api/usuarios", json={**body, "email": "nova.pessoa@siga.example"}).status_code == 409
+    second = client.post("/api/usuarios", json={**body, "email": "novo.titular@siga.example", "perfil": "TITULAR"})
     assert second.status_code == 201 and second.json()["perfil"] == "TITULAR"
     assert client.get("/api/auth/me").json()["id"] == author_id
     with Session(engine) as db:
         user = db.get(User, created.json()["id"])
         assert user.criado_por_id == author_id and user.criado_em is not None
         assert user.senha_hash != password and password not in user.senha_hash
-    auth = client.post("/api/auth/login", json={"login": "nova.pessoa", "senha": password})
+    auth = client.post("/api/auth/login", json={"email": "NOVA.PESSOA@SIGA.EXAMPLE", "senha": password})
     assert auth.status_code == 200 and auth.json()["perfil"] == "ESTAGIARIO"
 
 

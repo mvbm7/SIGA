@@ -58,7 +58,7 @@ CurrentUser = Annotated[User, Depends(user_for_request)]
 
 
 class Credentials(BaseModel):
-    login: str = Field(min_length=1, max_length=80)
+    email: str = Field(min_length=1, max_length=254)
     senha: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
 
 
@@ -69,11 +69,11 @@ def identity(user):
 @router.post("/login", dependencies=[Depends(require_origin)])
 def login(body: Credentials, request: Request, response: Response, db: DB):
     instant = now()
-    login_name = body.login.strip().lower()
+    email = body.email.strip().lower()
     address = request.client.host if request.client else "local"
     # Reservar a tentativa antes de calcular o hash, inclusive sob concorrência.
     db.execute(delete(LoginAttempt).where(LoginAttempt.iniciada_em < instant - timedelta(days=1)))
-    for key, limit in [(f"ip:{address}", 30), (f"login:{login_name}", 8)]:
+    for key, limit in [(f"ip:{address}", 30), (f"email:{email}", 8)]:
         expired = LoginAttempt.iniciada_em <= instant - timedelta(minutes=5)
         statement = insert(LoginAttempt).values(chave=digest(key), iniciada_em=instant, total=1)
         count = db.scalar(statement.on_conflict_do_update(
@@ -86,11 +86,11 @@ def login(body: Credentials, request: Request, response: Response, db: DB):
             raise HTTPException(429, "Muitas tentativas. Tente novamente em alguns minutos.")
     db.commit()
 
-    user = db.scalar(select(User).where(User.login == login_name, User.ativo))
+    user = db.scalar(select(User).where(User.email == email, User.ativo))
     stored = user.senha_hash if user else DUMMY
     calculated = password_hash(body.senha, bytes.fromhex(stored.split(":")[0]))
     if not compare_digest(stored, calculated) or user is None:
-        raise HTTPException(401, "Login ou senha inválidos.")
+        raise HTTPException(401, "E-mail ou senha inválidos.")
 
     previous = request.cookies.get(COOKIE)
     db.execute(delete(LoginSession).where(

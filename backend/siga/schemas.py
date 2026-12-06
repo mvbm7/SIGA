@@ -1,11 +1,25 @@
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
 ReferenceID = Annotated[int, Field(gt=0, le=2147483647)]
+
+
+def normalize_email(value: str) -> str:
+    email = value.strip().lower()
+    local, separator, domain = email.partition("@")
+    if (not separator or len(local) > 64 or len(email) > 254
+            or not re.fullmatch(r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*", local)
+            or not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", domain)):
+        raise ValueError("Informe um e-mail válido.")
+    return email
+
+
+EmailAddress = Annotated[str, AfterValidator(normalize_email)]
 
 
 class AssetInput(BaseModel):

@@ -13,8 +13,8 @@ export const useSession = defineStore('session', {
       }
       this.checked = true
     },
-    async signIn(login: string, senha: string) {
-      this.user = await api<User>('/auth/login', { method: 'POST', body: JSON.stringify({ login, senha }) })
+    async signIn(email: string, senha: string) {
+      this.user = await api<User>('/auth/login', { method: 'POST', body: JSON.stringify({ email, senha }) })
       this.checked = true
     },
     async signOut() {

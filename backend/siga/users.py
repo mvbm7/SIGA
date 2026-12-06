@@ -1,13 +1,13 @@
-from typing import Annotated, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-from sqlalchemy import func, select
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .auth import CurrentUser, DB, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, password_hash, require_origin
 from .models import User
-from .schemas import ShortText
+from .schemas import EmailAddress, ShortText
 
 router = APIRouter(prefix="/usuarios")
 
@@ -16,9 +16,7 @@ class UserInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     nome: ShortText
-    login: Annotated[str, StringConstraints(
-        strip_whitespace=True, min_length=3, max_length=80, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$",
-    )]
+    email: EmailAddress
     perfil: Literal["TITULAR", "ESTAGIARIO"]
     senha: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=MAX_PASSWORD_LENGTH)
 
@@ -31,11 +29,10 @@ def create_user(body: UserInput, db: DB, author: CurrentUser):
         raise HTTPException(422, "Informe um nome válido.")
     if not body.senha.strip():
         raise HTTPException(422, "Informe uma senha válida.")
-    username = body.login.lower()
-    if db.scalar(select(User.id).where(func.lower(User.login) == username).limit(1)) is not None:
-        raise HTTPException(409, "Esse usuário já está cadastrado.")
+    if db.scalar(select(User.id).where(User.email == body.email).limit(1)) is not None:
+        raise HTTPException(409, "Esse e-mail já está cadastrado.")
     user = User(
-        nome=body.nome, login=username, perfil=body.perfil, senha_hash=password_hash(body.senha),
+        nome=body.nome, email=body.email, perfil=body.perfil, senha_hash=password_hash(body.senha),
         criado_por_id=author.id,
     )
     db.add(user)
@@ -44,6 +41,6 @@ def create_user(body: UserInput, db: DB, author: CurrentUser):
     except IntegrityError as exc:
         db.rollback()
         if getattr(exc.orig, "sqlstate", "") == "23505":
-            raise HTTPException(409, "Esse usuário já está cadastrado.") from None
+            raise HTTPException(409, "Esse e-mail já está cadastrado.") from None
         raise
-    return {"id": user.id, "nome": user.nome, "login": user.login, "perfil": user.perfil}
+    return {"id": user.id, "nome": user.nome, "email": user.email, "perfil": user.perfil}

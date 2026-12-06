@@ -5,15 +5,15 @@ import { api, ApiError } from '../services/api'
 import type { User } from '../types'
 
 const name = ref('')
-const username = ref('')
+const email = ref('')
 const role = ref<User['perfil']>('ESTAGIARIO')
 const password = ref('')
 const confirmation = ref('')
 const busy = ref(false)
 const error = ref('')
-const created = ref<{ nome: string; login: string }>()
+const created = ref<{ nome: string; email: string }>()
 const invalid = ref<string[]>([])
-const fields: Record<string, string> = { nome: 'nome completo', login: 'usuário', perfil: 'perfil', senha: 'senha' }
+const fields: Record<string, string> = { nome: 'nome completo', email: 'e-mail', perfil: 'perfil', senha: 'senha' }
 
 async function submit() {
   if (busy.value) return
@@ -37,12 +37,12 @@ async function submit() {
   }
   busy.value = true
   try {
-    created.value = await api<{ nome: string; login: string }>('/usuarios', {
+    created.value = await api<{ nome: string; email: string }>('/usuarios', {
       method: 'POST', body: JSON.stringify({
-        nome: name.value.trim(), login: username.value.trim(), perfil: role.value, senha: password.value,
+        nome: name.value.trim(), email: email.value.trim(), perfil: role.value, senha: password.value,
       }),
     })
-    name.value = username.value = password.value = confirmation.value = ''
+    name.value = email.value = password.value = confirmation.value = ''
     role.value = 'ESTAGIARIO'
   } catch (issue) {
     error.value = (issue as Error).message
@@ -55,14 +55,13 @@ async function submit() {
 
 <template>
   <div class="page-heading"><div><h1>Cadastro de usuários</h1><p>Crie contas individuais para a equipe do Setor de Patrimônio.</p></div></div>
-  <p v-if="created" class="notice" role="status">Conta de {{ created.nome }} criada. Usuário: <strong>{{ created.login }}</strong>.</p>
+  <p v-if="created" class="notice" role="status">Conta de {{ created.nome }} criada. E-mail <strong>{{ created.email }}</strong>.</p>
   <form class="panel stack" autocomplete="off" @submit.prevent="submit">
     <div class="form-grid">
       <label>Nome completo<input v-model="name" :aria-invalid="invalid.includes('nome')" maxlength="160" required></label>
-      <label>Usuário
-        <input v-model="username" :aria-invalid="invalid.includes('login')" spellcheck="false"
-          autocapitalize="none" minlength="3" maxlength="80" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" aria-describedby="login-help" required>
-        <small id="login-help">Use letras, números, ponto, hífen ou sublinhado.</small>
+      <label>E-mail
+        <input v-model="email" :aria-invalid="invalid.includes('email')" type="email" autocomplete="off"
+          spellcheck="false" maxlength="254" required>
       </label>
       <label class="full">Perfil<select v-model="role"><option value="ESTAGIARIO">Estagiário</option><option value="TITULAR">Titular</option></select></label>
       <label>Senha

@@ -44,7 +44,8 @@ class User(Base):
     __table_args__ = (CheckConstraint("perfil IN ('TITULAR', 'ESTAGIARIO')"),)
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
-    login: Mapped[str] = mapped_column(String(80), unique=True)
+    login: Mapped[str | None] = mapped_column(String(80), unique=True)
+    email: Mapped[str | None] = mapped_column(String(254), unique=True)
     nome: Mapped[str] = mapped_column(String(160))
     perfil: Mapped[str] = mapped_column(String(12))
     senha_hash: Mapped[str]

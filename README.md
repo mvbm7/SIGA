@@ -26,3 +26,16 @@ SIGA_OLLAMA_MODELO=llama3.2:latest \
 Abra **Análise inteligente** após entrar. O SIGA calcula os indicadores e o modelo seleciona destaques entre os resultados. A pergunta e os rótulos internos permanecem no SIGA.
 
 Para outra instalação, configure `SIGA_OLLAMA_URL` e `SIGA_OLLAMA_MODELO` no ambiente do backend. O acesso remoto usa HTTPS. Caso o proxy exija autenticação Bearer, defina `SIGA_OLLAMA_TOKEN` no ambiente local. Com o Ollama indisponível, os indicadores calculados continuam disponíveis.
+
+## Login por e-mail
+
+Na demonstração, use `titular.demo@siga.example` ou `estagiario.demo@siga.example` e a senha escolhida ao iniciar. Em um banco de demonstração já existente, execute a migração e rode novamente `./scripts/siga demo` para vincular os endereços fictícios às contas de demonstração.
+
+Para atualizar um ambiente existente, aplique a migração `0008` com `./scripts/siga migrar`. Antes de disponibilizar a nova tela de login, vincule um e-mail confirmado a cada conta anterior, incluindo pelo menos uma conta de titular. Execute no diretório do projeto:
+
+```bash
+cd backend
+../.venv/bin/python -m siga.account_email usuario_anterior pessoa@instituicao.example
+```
+
+Use a configuração de banco do ambiente de destino. As contas novas já recebem o e-mail no cadastro. A vinculação preserva a senha, o perfil e o histórico.
