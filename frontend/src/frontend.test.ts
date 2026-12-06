@@ -95,7 +95,9 @@ describe('Interface SIGA', () => {
   })
 
   it('mostra bens recentes e atalhos na visão geral', async () => {
-    fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user) : answer({
+    fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
+      : url.endsWith('/dashboard') ? answer({ ...data, total: 1, valor_aquisicao: '125.50', categorias: 2, setores: 3 })
+      : answer({
       total: 1, itens: [{ id: 31, nome: 'Computador', numero_patrimonio: '00005', criado_em: '2026-12-06T12:00:00Z' }],
     }))
     const { global } = await setup('/')
@@ -104,6 +106,9 @@ describe('Interface SIGA', () => {
     expect(wrapper.get('h1').text()).toBe('Visão geral')
     expect(wrapper.get('a[href="/patrimonios/31"]').text()).toContain('Computador')
     expect(wrapper.get('a[href="/patrimonios/novo?modo=planilha"]').text()).toContain('Importar planilha')
+    const cards = wrapper.findAll('.metric')
+    expect(cards.map(card => card.get('h2').text())).toEqual(['Total de patrimônios', 'Valor de aquisição', 'Categorias', 'Setores'])
+    expect(cards.map(card => card.get('strong').text())).toEqual(['1', 'R$ 125,50', '2', '3'])
     expect(wrapper.find('form').exists()).toBe(false)
     wrapper.unmount()
   })

@@ -2,8 +2,8 @@
 import { onMounted, ref } from 'vue'
 import { Archive, ArrowRight, ChartNoAxesCombined, FileUp, History, Plus } from '@lucide/vue'
 import { api } from '../services/api'
-import { number } from '../services/format'
-import type { Asset } from '../types'
+import PatrimonySummary from '../components/PatrimonySummary.vue'
+import type { Asset, Dashboard } from '../types'
 
 const shortcuts = [
   { label: 'Cadastrar bem', description: 'Preencher uma ficha patrimonial', icon: Plus, to: { name: 'create' } },
@@ -12,7 +12,9 @@ const shortcuts = [
   { label: 'Histórico cadastral', description: 'Consultar alterações nas fichas', icon: History, to: { name: 'history' } },
   { label: 'Relatórios e indicadores', description: 'Analisar dados e exportar relatórios', icon: ChartNoAxesCombined, to: { name: 'reports' } },
 ]
-const recent = ref<{ itens: Asset[]; total: number }>()
+const recent = ref<{ itens: Asset[] }>()
+const summary = ref<Dashboard>()
+const summaryError = ref('')
 const error = ref('')
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Fortaleza' })
 async function load() {
@@ -23,7 +25,18 @@ async function load() {
     error.value = (issue as Error).message
   }
 }
-onMounted(load)
+async function loadSummary() {
+  summaryError.value = ''
+  try {
+    summary.value = await api<Dashboard>('/dashboard')
+  } catch (issue) {
+    summaryError.value = (issue as Error).message
+  }
+}
+onMounted(() => {
+  void loadSummary()
+  void load()
+})
 </script>
 
 <template>
@@ -31,6 +44,12 @@ onMounted(load)
     <div><h1>Visão geral</h1><p>Acesse as rotinas do patrimônio e acompanhe os cadastros recentes.</p></div>
     <RouterLink class="button secondary" :to="{ name: 'assets' }"><Archive :size="18" aria-hidden="true" /> Ver patrimônios</RouterLink>
   </div>
+  <PatrimonySummary v-if="summary" :data="summary" />
+  <div v-else-if="summaryError" class="panel stack mb-5">
+    <p class="error" role="alert">{{ summaryError }}</p>
+    <button class="button secondary" type="button" @click="loadSummary">Recarregar resumo</button>
+  </div>
+  <p v-else class="panel empty mb-5" role="status">Carregando resumo patrimonial…</p>
   <div class="overview-layout">
     <section class="panel stack" aria-labelledby="recent-title">
       <h2 id="recent-title">Bens cadastrados recentemente</h2>
@@ -38,7 +57,6 @@ onMounted(load)
       <button v-if="error" class="button secondary" type="button" @click="load">Tentar novamente</button>
       <p v-else-if="!recent" role="status">Carregando cadastros…</p>
       <template v-else>
-        <p>{{ number.format(recent.total) }} {{ recent.total === 1 ? 'bem cadastrado' : 'bens cadastrados' }}</p>
         <ul v-if="recent.itens.length" class="overview-list">
           <li v-for="asset in recent.itens" :key="asset.id">
             <RouterLink class="overview-link" :to="{ name: 'detail', params: { id: asset.id } }">

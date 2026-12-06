@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { Archive, Banknote, Building2, Layers3, SlidersHorizontal } from '@lucide/vue'
+import { SlidersHorizontal } from '@lucide/vue'
 import AssetFilters from '../components/AssetFilters.vue'
 import ChartPanel from '../components/ChartPanel.vue'
+import PatrimonySummary from '../components/PatrimonySummary.vue'
 import { api, query } from '../services/api'
-import { money, number } from '../services/format'
 import type { Dashboard, Point, References, TeamMonth } from '../types'
 
 const activityMetrics = {
@@ -68,12 +68,7 @@ onMounted(load)
   <p v-if="loading" class="panel empty" role="status">Carregando indicadores…</p>
   <p v-else-if="error" class="panel error" role="alert">{{ error }}</p>
   <template v-else-if="data">
-    <div class="cards">
-      <article class="panel metric"><span class="metric-icon"><Archive :size="19" /></span><h2>Total de patrimônios</h2><strong>{{ number.format(data.total) }}</strong><p>Bens no recorte</p></article>
-      <article class="panel metric"><span class="metric-icon"><Banknote :size="20" /></span><h2>Valor de aquisição</h2><strong>{{ money(data.valor_aquisicao) }}</strong><p>{{ number.format(data.sem_valor) }} bens sem valor informado</p></article>
-      <article class="panel metric"><span class="metric-icon"><Layers3 :size="20" /></span><h2>Categorias</h2><strong>{{ number.format(data.categorias) }}</strong><p>Categorias com bens no recorte</p></article>
-      <article class="panel metric"><span class="metric-icon"><Building2 :size="19" /></span><h2>Setores</h2><strong>{{ number.format(data.setores) }}</strong><p>Setores com bens no recorte</p></article>
-    </div>
+    <PatrimonySummary :data="data" />
     <div class="charts-grid">
       <ChartPanel v-for="group in groups" :key="group.key" :title="group.title" :subtitle="group.subtitle" :points="data.distribuicoes[group.key]" :kind="group.kind">
         <template #group="{ point }">
