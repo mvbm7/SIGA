@@ -256,4 +256,5 @@ tbody tr:focus-within { background: var(--subtle); }
 .password-control { position: relative; }
 .password-control input { padding-inline-end: 52px; }
 .password-control .icon-button { position: absolute; inset: 0 0 0 auto; width: 44px; height: 100%; }
+.password-control .icon-button:hover { background-color: transparent; }
 .password-control input::-ms-reveal { display: none; }
