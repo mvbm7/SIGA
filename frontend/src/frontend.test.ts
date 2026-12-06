@@ -286,7 +286,7 @@ it('alterna a série mensal e oferece exportações na tela de relatórios', asy
   expect(wrapper.find('a[href*="/patrimonio/pdf"]').exists()).toBe(true)
   const conservation = wrapper.findAllComponents(ChartPanel).find(chart => chart.props('title') === 'Estado de conservação')
   expect(conservation?.props('points').map(point => point.cor)).toEqual([
-    'conservacao-ruim', 'conservacao-bom', 'conservacao-regular', 'conservacao-ausente',
+    'conservacao-bom', 'conservacao-regular', 'conservacao-ruim', 'conservacao-ausente',
   ])
   const activity = wrapper.findAllComponents(ChartPanel).find(chart => String(chart.props('title')).startsWith('Atividade'))
   expect(activity?.props('points')).toEqual([{ nome: '2026-12', total: 7 }])

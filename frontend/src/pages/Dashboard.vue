@@ -33,6 +33,11 @@ const conservationColors = new Map<string, Point['cor']>([
   ['ruim', 'conservacao-ruim'],
   ['não informado', 'conservacao-ausente'],
 ])
+const conservationOrder = [...conservationColors.values()]
+function conservationPosition(color: Point['cor']) {
+  const position = conservationOrder.indexOf(color)
+  return position === -1 ? conservationOrder.length : position
+}
 const distributions = computed(() => {
   const groups = data.value?.distribuicoes
   if (!groups) return undefined
@@ -41,7 +46,7 @@ const distributions = computed(() => {
     conservacao: groups.conservacao.map(point => ({
       ...point,
       cor: point.ausente ? 'conservacao-ausente' : conservationColors.get(point.nome.trim().toLocaleLowerCase('pt-BR')),
-    })),
+    })).sort((first, second) => conservationPosition(first.cor) - conservationPosition(second.cor)),
   }
 })
 const loading = ref(true)
