@@ -137,8 +137,39 @@ def run_flow(client, passwords, sector_id, baseline):
             body_mentions("Patrimônio do teste de navegador")
             click("main a[href='/relatorios']")
             body_mentions(format(baseline + Decimal("30.75"), ",.2f").translate(str.maketrans(".,", ",.")))
-            find(".chart svg")
-            assert script("return document.querySelectorAll('.chart svg').length") >= 5
+            wait_for(lambda: script("return !!document.querySelector('.metric.scroll-revealed')"))
+            assert script("return !document.querySelector('.methodology').classList.contains('scroll-revealed')")
+            charts = script("return [...document.querySelectorAll('.chart')].flatMap((el, i) => el.offsetHeight ? [i] : [])")
+            assert len(charts) >= 5
+            for index in charts:
+                script("document.querySelectorAll('.chart')[arguments[0]].scrollIntoView({block: 'center'})", index)
+                wait_for(lambda: script("return !!document.querySelectorAll('.chart')[arguments[0]].querySelector('svg')", index))
+            script("document.querySelector('.methodology').scrollIntoView({block: 'center'})")
+            wait_for(lambda: script("return !!document.querySelector('.methodology.scroll-revealed')"))
+            script("window.sigaTestChart = document.querySelector('.activity-panel .chart svg')")
+            frames = call("POST", "/execute/async", {"args": [], "script": """
+                const done = arguments[0];
+                const svg = window.sigaTestChart;
+                const shapes = new Set();
+                const start = performance.now();
+                const button = [...document.querySelectorAll('.activity-tabs button')]
+                  .find(button => button.textContent.trim() === 'Planilhas confirmadas');
+                button.click();
+                function sample(time) {
+                  shapes.add(svg.innerHTML);
+                  if (time - start < 950) requestAnimationFrame(sample);
+                  else done(shapes.size);
+                }
+                requestAnimationFrame(sample);
+            """})
+            assert frames > 2, f"Esperados estados intermediários do gráfico, observados: {frames}."
+            body_mentions("Atividade da equipe · Planilhas confirmadas")
+            assert script("return window.sigaTestChart === document.querySelector('.activity-panel .chart svg')")
+            call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setEmulatedMedia", "params": {
+                "features": [{"name": "prefers-reduced-motion", "value": "reduce"}],
+            }})
+            wait_for(lambda: script("return getComputedStyle(document.querySelector('.methodology')).animationName === 'none'"))
+            call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setEmulatedMedia", "params": {"features": []}})
             with Session(engine) as db:
                 asset = db.scalar(select(Asset).where(Asset.numero_patrimonio == number))
                 events = db.scalars(select(History).where(History.bem_id == asset.id).order_by(History.versao)).all()

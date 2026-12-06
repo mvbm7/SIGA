@@ -184,17 +184,15 @@ tbody tr:focus-within { background: var(--subtle); }
 .activity-panel { display: flex; flex-direction: column; gap: 12px; flex: 1 1 100%; min-width: 0; }
 .activity-tabs .button[aria-pressed="true"] { color: var(--on-brand); background: var(--brand); border-color: var(--brand); }
 @media (prefers-reduced-motion: no-preference) {
-  .metric, .chart-panel, .methodology { animation: dashboard-enter .28s ease-out both; }
-  .metric:nth-child(2), .chart-panel:nth-child(2) { animation-delay: .035s; }
-  .metric:nth-child(3), .chart-panel:nth-child(3) { animation-delay: .07s; }
-  .metric:nth-child(4), .chart-panel:nth-child(4) { animation-delay: .105s; }
+  .scroll-revealed { animation: scroll-reveal .36s ease-out; }
+  .scroll-revealed:focus-within { animation: none; }
   .metric-icon { transition: transform .18s ease; }
   @media (hover: hover) {
     .metric:hover .metric-icon { transform: translateY(-3px) rotate(-6deg); }
   }
 }
-@keyframes dashboard-enter {
-  from { opacity: 0; transform: translateY(8px); }
+@keyframes scroll-reveal {
+  from { opacity: .82; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
 

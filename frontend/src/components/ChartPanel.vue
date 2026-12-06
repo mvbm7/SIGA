@@ -15,6 +15,15 @@ const element = ref<HTMLElement>()
 const theme = useTheme()
 let chart: EChartsType | undefined
 let observer: ResizeObserver | undefined
+let viewport: IntersectionObserver | undefined
+let motion: MediaQueryList | undefined
+let visible = false
+let previousKind: typeof props.kind | undefined
+const reducedMotion = ref(false)
+
+function updateMotion() {
+  reducedMotion.value = motion?.matches ?? false
+}
 const chartOptions = computed<EChartsCoreOption>(() => {
   const background = theme.dark ? "dark" : "light"
   const css = getComputedStyle(document.documentElement)
@@ -23,6 +32,7 @@ const chartOptions = computed<EChartsCoreOption>(() => {
   const grid = css.getPropertyValue('--border').trim()
   const horizontal = props.kind === 'horizontal'
   const entries = props.points.map((point, index) => ({
+    id: point.ausente ? "sem-classificacao" : String(point.chave ?? point.nome),
     name: point.nome, value: point.total, index,
     itemStyle: point.cor === 'descarte' ? { color: css.getPropertyValue('--chart-discarded').trim() } : undefined,
   }))
@@ -30,7 +40,13 @@ const chartOptions = computed<EChartsCoreOption>(() => {
   const value = { type: 'value', minInterval: 1, axisLabel: { color: text }, splitLine: { lineStyle: { color: grid } } }
   const common = {
     darkMode: background === "dark",
-    animation: !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    animation: !reducedMotion.value,
+    animationDuration: 700,
+    animationDurationUpdate: 650,
+    animationEasing: 'cubicOut' as const,
+    animationEasingUpdate: 'cubicInOut' as const,
+    animationDelay: (index: number) => Math.min(index, 10) * 35,
+    animationDelayUpdate: (index: number) => Math.min(index, 10) * 20,
     textStyle: { fontFamily: 'Inter', color: text },
     color: colors,
     aria: { enabled: true, decal: { show: true } },
@@ -45,8 +61,8 @@ const chartOptions = computed<EChartsCoreOption>(() => {
     },
   }
   if (props.kind === 'pie') return { ...common, legend: { type: 'scroll', bottom: 0, textStyle: { color: text } },
-    series: [{ type: 'pie', center: ['50%', '44%'], radius: ['49%', '73%'], label: { show: false }, data: entries }] }
-  if (props.kind === 'treemap') return { ...common, series: [{ type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, data: entries }] }
+    series: [{ id: 'patrimonio', type: 'pie', animationType: 'scale', center: ['50%', '44%'], radius: ['49%', '73%'], label: { show: false }, data: entries }] }
+  if (props.kind === 'treemap') return { ...common, series: [{ id: 'patrimonio', type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, data: entries }] }
   return {
     ...common,
     grid: { left: horizontal ? 122 : 46, right: 20, top: 18, bottom: entries.length > 10 ? 54 : 36 },
@@ -54,25 +70,55 @@ const chartOptions = computed<EChartsCoreOption>(() => {
     yAxis: horizontal ? { ...category, inverse: true } : value,
     dataZoom: entries.length > 10 ? [{ type: 'slider', ...(horizontal ? { yAxisIndex: 0 } : { xAxisIndex: 0 }) }] : [],
     series: props.kind === 'line'
-      ? [{ type: 'line', data: entries, areaStyle: { opacity: 0.12 }, smooth: false, symbolSize: 7 }]
-      : [{ type: 'bar', data: entries, barMaxWidth: 38, itemStyle: { borderRadius: horizontal ? [0, 6, 6, 0] : [6, 6, 0, 0] } }],
+      ? [{ id: 'patrimonio', type: 'line', data: entries, areaStyle: { opacity: 0.12 }, smooth: false, symbolSize: 7 }]
+      : [{ id: 'patrimonio', type: 'bar', data: entries, barMaxWidth: 38, itemStyle: { borderRadius: horizontal ? [0, 6, 6, 0] : [6, 6, 0, 0] } }],
   }
 })
 
 function render() {
-  if (!element.value) return
+  if (!element.value || !visible || (!chart && !props.points.length)) return
   chart ??= init(element.value, undefined, { renderer: 'svg' })
-  chart.setOption(chartOptions.value, true)
+  chart.setOption(chartOptions.value, { notMerge: previousKind !== props.kind, replaceMerge: ['dataZoom'] })
+  previousKind = props.kind
 }
 onMounted(() => {
-  render()
-  if (element.value && typeof ResizeObserver !== 'undefined') {
+  if (!element.value) return
+  motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  updateMotion()
+  motion.addEventListener('change', updateMotion)
+  if (typeof IntersectionObserver === 'undefined' || reducedMotion.value) {
+    visible = true
+    render()
+  } else {
+    viewport = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return
+      visible = true
+      viewport?.disconnect()
+      render()
+    }, { threshold: 0.15 })
+    viewport.observe(element.value)
+  }
+  if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(() => chart?.resize())
     observer.observe(element.value)
   }
 })
-watch([() => props.points, () => props.kind, () => theme.dark], () => render(), { flush: 'post' })
-onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose() })
+watch([() => props.points, () => props.kind, () => theme.dark], render, { flush: 'post' })
+watch(reducedMotion, reduce => {
+  if (reduce) {
+    visible = true
+    viewport?.disconnect()
+    chart?.clear()
+    previousKind = undefined
+  }
+  render()
+}, { flush: 'post' })
+onBeforeUnmount(() => {
+  viewport?.disconnect()
+  observer?.disconnect()
+  motion?.removeEventListener('change', updateMotion)
+  chart?.dispose()
+})
 </script>
 
 <template>

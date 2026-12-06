@@ -38,7 +38,6 @@ async function load() {
     data.value = await api<Dashboard>('/dashboard?' + query(requested))
     applied.value = requested
   } catch (issue) {
-    data.value = null
     error.value = (issue as Error).message
   } finally { loading.value = false }
 }
@@ -67,7 +66,7 @@ onMounted(load)
   </form>
   <p v-if="loading" class="panel empty" role="status">Carregando indicadores…</p>
   <p v-else-if="error" class="panel error" role="alert">{{ error }}</p>
-  <template v-else-if="data">
+  <template v-if="data">
     <PatrimonySummary :data="data" />
     <div class="charts-grid">
       <ChartPanel v-for="group in groups" :key="group.key" :title="group.title" :subtitle="group.subtitle" :points="data.distribuicoes[group.key]" :kind="group.kind">

@@ -7,6 +7,7 @@ import '@fontsource/inter/latin-700.css'
 import './styles.css'
 import App from './App.vue'
 import { makeRouter } from './router'
+import { observeScrollReveals } from './scrollReveal'
 import { useSession } from './stores/session'
 import { useTheme } from './stores/theme'
 
@@ -22,4 +23,6 @@ window.addEventListener('siga:expired', () => {
     void router.replace({ name: 'login', query: { expirada: '1' } })
   }
 })
-app.use(router).mount('#app')
+const root = document.getElementById('app')!
+app.use(router).mount(root)
+observeScrollReveals(root)
