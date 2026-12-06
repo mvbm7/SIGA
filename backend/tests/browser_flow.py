@@ -86,14 +86,12 @@ def run_flow(client, passwords, sector_id, baseline):
             assert script("return document.documentElement.dataset.theme") == "dark"
             click("[aria-label='Ativar tema claro']")
             click("a[href='/patrimonios']")
-            click("a[href='/patrimonios/novo']")
+            click(f"a[href='/patrimonios/novo?setor={sector_id}']")
             number = "0000" + token_urlsafe(6)
             fill("form input[maxlength='80']", number)
             fill("form input[maxlength='160']", "Patrimônio do teste de navegador")
-            script("""const select = [...document.querySelectorAll('form select')]
-                .find(el => el.options[0].text.includes('setor autorizado'));
-                select.value = arguments[0];
-                select.dispatchEvent(new Event('change', {bubbles: true}));""", str(sector_id))
+            assert script("return [...document.querySelectorAll('form select')].some(el => el.value === arguments[0])",
+                          str(sector_id))
             fill("[inputmode=decimal]", "12,50")
             click("form button.primary")
             body_mentions("Patrimônio cadastrado.")

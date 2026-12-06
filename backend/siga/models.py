@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     ARRAY, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint,
-    Identity, Numeric, String, UniqueConstraint, func,
+    Identity, Index, Numeric, String, UniqueConstraint, func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -120,6 +120,7 @@ class History(Base):
     __tablename__ = "historico_bem"
     __table_args__ = (
         UniqueConstraint("bem_id", "versao"),
+        Index("ix_historico_bem_ocorrido_em", "ocorrido_em", "id"),
         CheckConstraint("(versao = 1 AND operacao = 'INCLUSAO' AND antes IS NULL) OR "
                         "(versao > 1 AND operacao = 'EDICAO' AND antes IS NOT NULL)"),
     )
