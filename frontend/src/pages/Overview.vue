@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Archive, ArrowRight, ChartNoAxesCombined, FileUp, History, Plus } from '@lucide/vue'
+import { Archive, ArrowRight, ChartNoAxesCombined, FileSpreadsheet, History, Sparkles } from '@lucide/vue'
 import { api } from '../services/api'
 import PatrimonySummary from '../components/PatrimonySummary.vue'
 import type { Asset, Dashboard } from '../types'
 
 const shortcuts = [
-  { label: 'Cadastrar bem', description: 'Preencher uma ficha patrimonial', icon: Plus, to: { name: 'create' } },
-  { label: 'Importar planilha', description: 'Cadastrar bens de um arquivo Excel ou CSV', icon: FileUp,
-    to: { name: 'create', query: { modo: 'planilha' } } },
+  { label: 'Planilhas', description: 'Consultar e enviar planilhas de processos', icon: FileSpreadsheet, to: { name: 'spreadsheets' } },
+  { label: 'Análise inteligente', description: 'Explorar os indicadores em linguagem natural', icon: Sparkles, to: { name: 'intelligence' } },
   { label: 'Histórico cadastral', description: 'Consultar alterações nas fichas', icon: History, to: { name: 'history' } },
   { label: 'Relatórios e indicadores', description: 'Analisar dados e exportar relatórios', icon: ChartNoAxesCombined, to: { name: 'reports' } },
 ]

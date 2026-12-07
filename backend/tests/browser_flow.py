@@ -220,7 +220,9 @@ def run_flow(client, passwords, sector_id, baseline):
             accessibility("prédios e salas em tela estreita")
             call("POST", "/goog/cdp/execute", {"cmd": "Emulation.clearDeviceMetricsOverride", "params": {}})
             click("nav a[href='/']")
-            click("a[href='/patrimonios/novo?modo=planilha']")
+            click("main a[href='/patrimonios']")
+            click(f"a[href='/patrimonios/novo?setor={sector_id}']")
+            click('[aria-label="Modo de cadastro"] a[href*="modo=planilha"]')
             body_mentions("Arquivo da planilha")
             script("""const all = document.querySelectorAll('#import-title + p + .form-grid select');
                 for (const select of all) {
