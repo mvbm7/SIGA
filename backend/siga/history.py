@@ -38,11 +38,13 @@ def describe(event, name):
 
 
 @router.get("")
-def recent(db: DB, user: CurrentUser, bem_id: int | None = None,
+def recent(db: DB, user: CurrentUser, bem_id: int | None = None, lote_id: int | None = None,
            pagina: int = Query(1, ge=1, le=1000000)):
     instant = now()
     start, end, _, _ = windows(instant)
     query = entries(start, end, bem_id)
+    if lote_id is not None:
+        query = query.where(History.lote_id == lote_id)
     rows = db.execute(query.order_by(History.ocorrido_em.desc(), History.id.desc())
                       .offset((pagina - 1) * 20).limit(20))
     return {"itens": [describe(event, name) for event, name in rows],

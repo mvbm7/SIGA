@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .assets import save_asset
 from .auth import CurrentUser, DB, require_origin
+from .inbox import notify
 from .models import Asset, Building, Category, ImportBatch, Sector
 from .schemas import AssetInput
 
@@ -168,6 +169,8 @@ def process_upload(db, user, data, formato, categoria_id, predio_id, setor_id, c
         for item, (_, asset) in zip(preview, assets, strict=True):
             saved = save_asset(db, user, asset, commit=False, batch_id=batch.id)
             item["id"] = saved.id
+        notify(db, user.id, "IMPORTACAO", f"importacao:{batch.id}", "Importação concluída",
+               f"Bens importados: {batch.quantidade}.", batch.id)
         db.commit()
     return {"itens": preview, "erros": sorted(errors, key=lambda error: error["linha"]),
             "importados": len(assets) if confirmar else 0}

@@ -300,3 +300,36 @@ tbody tr:focus-within { background: var(--subtle); }
     }
   }
 }
+
+.topbar { display: grid; grid-template-columns: 1fr minmax(0, 360px) 1fr; }
+.global-search-trigger { justify-content: flex-start; min-width: 0; }
+.global-search-trigger kbd { margin-inline-start: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.global-search-trigger svg, .inbox-context svg { flex: none; }
+.topbar .account { flex: none; justify-self: end; margin-inline-start: auto; }
+.profile-avatar { display: inline-grid; text-decoration: none; }
+.profile-avatar:hover { box-shadow: var(--hover-glow); }
+.global-search { position: fixed; inset: 12dvh 16px auto; margin: 0 auto; width: min(640px, calc(100% - 32px)); max-height: 78dvh; overflow: auto; color: var(--ink); }
+.global-search::backdrop { background: rgb(15 23 42 / .58); }
+.global-search-content { min-width: 0; }
+.global-panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.search-results h3 { color: var(--muted); margin: 8px 0 4px; font-size: 12px; font-weight: 650; }
+.search-result { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: var(--small-radius); cursor: pointer; }
+.search-result[aria-selected="true"], .search-result:hover, .inbox-panel [aria-pressed="true"] { background: var(--subtle); color: var(--brand); }
+.search-result small, .inbox-context small { display: block; }
+.search-result mark { background: transparent; color: var(--brand); text-decoration: underline; }
+.inbox-trigger { position: relative; }
+.inbox-trigger span { position: absolute; inset: 0 0 auto auto; background: var(--brand); color: var(--on-brand); border-radius: 999px; padding: 0 4px; font-size: 10px; }
+.inbox-panel { position: fixed; z-index: 15; inset: 64px var(--page-padding) auto auto; width: min(420px, calc(100% - 24px)); max-height: calc(100dvh - 84px); overflow: auto; }
+.inbox-items { display: grid; gap: 8px; }
+.inbox-entry { padding: 8px; border: 1px solid var(--border); border-radius: var(--small-radius); }
+.inbox-entry.unread { background: var(--subtle); }
+.inbox-context { text-align: start; display: flex; gap: 8px; padding: 4px; width: 100%; }
+.inbox-entry > .button { margin: 4px; }
+@media (max-width: 760px) {
+  .topbar { display: flex; }
+}
+@media (max-width: 600px) {
+  .global-search-trigger { flex: none; width: 44px; padding: 0; justify-content: center; }
+  .global-search-trigger span, .global-search-trigger kbd { display: none; }
+  .topbar .account { gap: 4px; }
+}

@@ -17,7 +17,7 @@ async function load(next = 1) {
   loading.value = true
   error.value = ''
   try {
-    const response = await api<Result>('/historico?' + query({ pagina: next, bem_id: typeof route.query.bem === 'string' ? route.query.bem : null }))
+    const response = await api<Result>('/historico?' + query({ pagina: next, bem_id: typeof route.query.bem === 'string' ? route.query.bem : null, lote_id: typeof route.query.lote === 'string' ? route.query.lote : null }))
     if (current !== request) return
     result.value = response
     page.value = next
@@ -27,7 +27,7 @@ async function load(next = 1) {
     if (current === request) loading.value = false
   }
 }
-watch(() => route.query.bem, () => load(), { immediate: true })
+watch([() => route.query.bem, () => route.query.lote], () => load(), { immediate: true })
 </script>
 
 <template>

@@ -61,7 +61,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0008"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0009"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -284,6 +284,8 @@ def test_upload_requires_references_previews_and_imports_atomically(client, scen
     confirmed = client.post(url, params={**params, "confirmar": True}, content=csv).json()
     assert confirmed["importados"] == 1
     assert confirmed["itens"][0]["campos_vazios"] == 10
+    notice = client.get("/api/notificacoes").json()["itens"][0]
+    assert notice["tipo"] == "IMPORTACAO" and notice["destino"].startswith("/historico?lote=")
     asset_url = f"/api/bens/{confirmed['itens'][0]['id']}"
     asset = client.get(asset_url).json()
     assert asset["fabricante"] is None
@@ -623,3 +625,57 @@ def test_perfil_proprio_atualiza_credenciais_e_isola_atividade(client, scenario)
         assert other.get("/api/auth/me").status_code == 401
     assert client.post("/api/auth/login", json={"email": old_email, "senha": old_password}).status_code == 401
     assert client.post("/api/auth/login", json={"email": new_email, "senha": new_password}).status_code == 200
+
+
+def test_busca_global_relevancia_e_permissoes(client, scenario):
+    passwords, _, _, _ = scenario
+    assert client.get("/api/busca", params={"q": "notebook"}).status_code == 401
+    assert login(client, "titular", passwords[0]).status_code == 200
+    building = client.post("/api/predios", json={"nome": "Bloco Áureo"}).json()["id"]
+    asset = client.post("/api/bens", json={"numero_patrimonio": "000142", "nome": "Notebook Dell",
+                        "descricao": "Equipamento de projeção", "predio_id": building}).json()
+
+    def search(value):
+        response = client.get("/api/busca", params={"q": value})
+        assert response.status_code == 200, response.text
+        return response.json()["itens"]
+
+    for term in ("000142", "NOTE", "notebok dell", "projecao bloco áureo", "projeção"):
+        assert search(term)[0]["destino"] == f"/patrimonios/{asset['id']}"
+    assert search("zzzznnn") == []
+    assert any(item["destino"] == "/auditoria" for item in search("auditoria"))
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert search("auditoria") == []
+    assert len([item for item in search("bem") if item["grupo"] == "Patrimônios"]) <= 6
+
+
+def test_notificacoes_leitura_e_pendencia_independentes(client, scenario):
+    passwords, _, _, _ = scenario
+    url = "/api/notificacoes"
+    assert client.get(url).status_code == 401
+    assert login(client, "titular", passwords[0]).status_code == 200
+    count = client.get(url + "/nao-lidas").json()["total"]
+    asset = client.get("/api/bens", params={"limite": 1}).json()["itens"][0]["id"]
+    sid = client.post("/api/auditorias", json={"titulo": "Sessão da central", "bens": [asset]}).json()["id"]
+    detail = f"/api/auditorias/{sid}"
+    assert client.get(url + "/nao-lidas").json()["total"] == count + 1
+    event = client.get(url).json()["itens"][0]
+    assert event["destino"] == f"/auditoria?sessao={sid}"
+    assert client.put(f"{url}/{event['id']}", json={"lida": True}).status_code == 204
+    assert client.get(url + "/nao-lidas").json()["total"] == count
+    assert any(item["id"] == sid for item in client.get(url + "/pendencias").json()["itens"])
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.put(f"{url}/{event['id']}", json={"lida": False}).status_code == 404
+    assert client.get(url + "/pendencias").json() == {"itens": [], "total": 0}
+    assert login(client, "titular", passwords[0]).status_code == 200
+    assert client.get(url).json()["itens"][0]["lida"] is True
+    assert client.put(f"{url}/{event['id']}", json={"lida": False}).status_code == 204
+    assert client.put(url + "/lidas").status_code == 204
+    assert client.get(url + "/nao-lidas").json()["total"] == 0
+    body = {"status": "ENCONTRADO", "divergencia": "Dado de teste divergente"}
+    for _ in range(2):
+        assert client.put(detail + f"/itens/{asset}", json=body).status_code == 200
+    assert client.get(url + "/nao-lidas").json()["total"] == 1
+    assert client.post(detail + "/encerrar", json={}).json()["status"] == "CONCLUIDA"
+    assert not any(item["id"] == sid for item in client.get(url + "/pendencias").json()["itens"])
+    assert client.get(url + "/nao-lidas").json()["total"] == 2

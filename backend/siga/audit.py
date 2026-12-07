@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from .auth import CurrentUser, DB, now, require_origin
 from .models import Asset, Base
+from .inbox import notify
 from .schemas import DatabaseText, ReferenceID, ShortText
 
 router = APIRouter(prefix="/auditorias")
@@ -167,6 +168,7 @@ def open_session(body: Opening, db: DB, user: CurrentUser):
     db.flush()
     db.add_all(AuditItem(sessao_id=session.id, bem_id=asset.id, numero=asset.numero_patrimonio,
                         nome=asset.nome) for asset in items)
+    notify(db, user.id, "AUDITORIA", f"abertura:{session.id}", "Auditoria iniciada", session.titulo, session.id)
     db.commit()
     return summary(session)
 
@@ -174,7 +176,8 @@ def open_session(body: Opening, db: DB, user: CurrentUser):
 @router.put("/{session_id}/itens/{asset_id}", dependencies=[Depends(require_origin)])
 def check_item(session_id: int, asset_id: int, body: Check, db: DB, user: CurrentUser):
     titular(user)
-    require_open(session_for(db, session_id, lock=True))
+    session = session_for(db, session_id, lock=True)
+    require_open(session)
     item = db.get(AuditItem, (session_id, asset_id))
     if item is None:
         raise HTTPException(404, "Bem não incluído nesta sessão.")
@@ -183,6 +186,9 @@ def check_item(session_id: int, asset_id: int, body: Check, db: DB, user: Curren
     item.conferente_id = user.id
     item.conferido_em = now()
     db.add(AuditCheckEvent(sessao_id=session_id, bem_id=asset_id, conferente_id=user.id, ocorrido_em=item.conferido_em))
+    if body.divergencia and body.divergencia.strip():
+        notify(db, session.titular_id, "AUDITORIA", f"divergencia:{session_id}:{asset_id}",
+               "Divergência registrada em auditoria", session.titulo, session_id)
     db.commit()
     return {"status": item.status}
 
@@ -201,6 +207,9 @@ def close_session(session_id: int, body: Closing, db: DB, user: CurrentUser):
         item.status = "INCOMPLETO"
     session.status = "INCOMPLETO" if pending else "CONCLUIDA"
     session.encerrada_em = now()
+    title = "Auditoria incompleta" if pending else "Auditoria concluída"
+    notify(db, user.id, "AUDITORIA", f"encerramento:{session.id}:{session.encerrada_em.isoformat()}",
+           title, session.titulo, session.id)
     db.commit()
     return summary(session)
 

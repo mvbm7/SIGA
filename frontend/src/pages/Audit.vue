@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, query } from '../services/api'
 import { useSession } from '../stores/session'
 import type { Asset, References } from '../types'
@@ -9,6 +10,7 @@ interface Approval { autor_id: number; aprovada_em: string }
 interface Item { bem_id: number; numero: string; nome: string; status: string; divergencia: string | null; observacao: string | null }
 const labels: Record<string, string> = { ABERTA: 'Aberta', CONCLUIDA: 'Concluída', INCOMPLETO: 'Incompleto', PENDENTE: 'Pendente', ENCONTRADO: 'Encontrado', NAO_ENCONTRADO: 'Não encontrado' }
 const user = useSession()
+const route = useRoute()
 const list = ref<Session[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -53,6 +55,7 @@ async function load(next = 1) {
 }
 async function detail(id: number) {
   detailTarget.value = id
+  setup.value = false
   current.value = undefined
   current.value = await api('/auditorias/' + id)
   detailTarget.value = undefined
@@ -121,7 +124,10 @@ const inspectionDate = computed(() => current.value?.inspecao
   ? new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
     .format(new Date(current.value.inspecao.aprovada_em))
   : '')
-onMounted(() => load())
+watch(() => route.query.sessao, value => {
+  if (typeof value === 'string' && /^\d{1,10}$/.test(value)) void run(() => detail(Number(value)))
+  else void load()
+}, { immediate: true })
 </script>
 
 <template>

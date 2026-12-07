@@ -3,6 +3,8 @@ import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, UserPlus, X } from '@lucide/vue'
 import Brand from './components/Brand.vue'
+import GlobalSearch from './components/GlobalSearch.vue'
+import Inbox from './components/Inbox.vue'
 import { useSession } from './stores/session'
 import { useTheme } from './stores/theme'
 
@@ -15,6 +17,8 @@ const mobile = ref(false)
 const menuButton = ref<HTMLButtonElement>()
 const closeButton = ref<HTMLButtonElement>()
 const content = ref<HTMLElement>()
+const searchPanel = ref<InstanceType<typeof GlobalSearch>>()
+const inboxPanel = ref<InstanceType<typeof Inbox>>()
 let wide: MediaQueryList | undefined
 function handleWidth(event: MediaQueryListEvent) {
   if (event.matches) mobile.value = false
@@ -86,11 +90,6 @@ async function logout() {
         <RouterLink to="/analise" active-class="active" title="Análise inteligente" @click="closeMenu(true)"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
       </nav>
       <div class="sidebar-footer">
-        <RouterLink class="sidebar-account-link" :to="{ name: 'profile' }" active-class="active" title="Meu perfil"
-          aria-label="Meu perfil" @click="closeMenu(true)">
-          <span class="avatar" aria-hidden="true">{{ session.user.nome.slice(0, 1).toUpperCase() }}</span>
-          <span class="account-name"><strong>{{ session.user.nome }}</strong><small>Meu perfil</small></span>
-        </RouterLink>
         <button type="button" class="sidebar-account-link" aria-label="Sair" title="Sair" @click="logout">
           <LogOut :size="19" aria-hidden="true" /><span class="account-name">Sair</span>
         </button>
@@ -100,9 +99,13 @@ async function logout() {
       <header class="topbar">
         <button ref="menuButton" class="icon-button mobile-menu" :aria-expanded="mobile" aria-controls="menu" aria-label="Abrir menu" @click="openMenu"><Menu :size="20" /></button>
         <span class="topbar-title">SIGA</span>
+        <GlobalSearch ref="searchPanel" @opened="inboxPanel?.close()" />
         <div class="account">
           <button class="icon-button" :aria-label="theme.dark ? 'Ativar tema claro' : 'Ativar tema escuro'" @click="theme.toggle()"><Sun v-if="theme.dark" :size="19" /><Moon v-else :size="19" /></button>
-
+          <Inbox ref="inboxPanel" @opened="searchPanel?.close()" />
+          <RouterLink class="avatar profile-avatar" :to="{ name: 'profile' }" title="Meu perfil" aria-label="Meu perfil">
+            {{ session.user.nome.trim().slice(0, 1).toLocaleUpperCase('pt-BR') }}
+          </RouterLink>
         </div>
       </header>
       <main id="principal" ref="content" tabindex="-1">

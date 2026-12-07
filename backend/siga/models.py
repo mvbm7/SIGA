@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     ARRAY, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint,
-    Identity, Index, Numeric, String, UniqueConstraint, func,
+    Identity, Index, Numeric, String, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -136,3 +136,22 @@ class History(Base):
     antes: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     depois: Mapped[dict] = mapped_column(JSONB)
     ocorrido_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Notification(Base):
+    __tablename__ = "notificacao"
+    __table_args__ = (
+        UniqueConstraint("destinatario_id", "chave"),
+        Index("ix_notificacao_destinatario_id", "destinatario_id", "id"),
+        Index("ix_notificacao_nao_lida", "destinatario_id", postgresql_where=text("lida_em IS NULL")),
+    )
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    destinatario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
+    tipo: Mapped[str] = mapped_column(String(20))
+    chave: Mapped[str] = mapped_column(String(100))
+    titulo: Mapped[str] = mapped_column(String(160))
+    mensagem: Mapped[str]
+    referencia_id: Mapped[int]
+    criada_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    lida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
