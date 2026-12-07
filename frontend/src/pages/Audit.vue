@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, query } from '../services/api'
+import { sectorLabel } from '../services/format'
 import { useSession } from '../stores/session'
 import type { Asset, References } from '../types'
 
@@ -147,7 +148,7 @@ watch(() => route.query.sessao, value => {
         </select></label>
         <label>Setor<select v-model="filters.setor_id" :disabled="busy">
           <option value="">Todos os setores</option>
-          <option v-for="sector in references?.setor_id" :key="sector.id" :value="String(sector.id)">{{ sector.nome }}</option>
+          <option v-for="sector in references?.setor_id" :key="sector.id" :value="String(sector.id)">{{ sectorLabel(sector, references?.predio_id) }}</option>
         </select></label>
       </div>
       <button class="button secondary" :disabled="busy">Buscar</button>

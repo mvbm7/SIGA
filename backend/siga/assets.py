@@ -1,13 +1,13 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
-from .auth import CurrentUser, DB, require_origin
+from .auth import CurrentUser, DB, MAX_PASSWORD_LENGTH, password_matches, require_origin
 from .duplicates import FIELDS as DUPLICATE_FIELDS, reconcile
-from .models import Asset, Building, Category, History, Room, Sector
+from .models import Asset, Building, Category, History, Room, Sector, WriteGrant
 from .schemas import AssetEdit, AssetInput, AssetRead, DatabaseText, ReferenceID, ShortText
 
 router = APIRouter()
@@ -23,7 +23,7 @@ def filter_assets(categoria_id=None, setor_id=None, predio_id=None, estado_conse
 @router.get("/referencias")
 def references(db: DB, user: CurrentUser):
     result = {
-        name: [{"id": row.id, "nome": row.nome, **({"predio_id": row.predio_id} if model is Room else {})}
+        name: [{"id": row.id, "nome": row.nome, **({"predio_id": row.predio_id} if model in (Room, Sector) else {})}
                for row in db.scalars(select(model).order_by(model.nome))]
         for name, model in REFERENCES.items()
     }
@@ -38,14 +38,14 @@ class ReferenceInput(BaseModel):
     nome: ShortText
 
 
-class RoomInput(ReferenceInput):
+class LocatedReferenceInput(ReferenceInput):
     predio_id: ReferenceID
 
 
 def create_reference(db, user, body, model, entity):
     if user.perfil != "TITULAR":
         raise HTTPException(403, f"O cadastro de {entity} é exclusivo do titular.")
-    if isinstance(body, RoomInput) and db.get(Building, body.predio_id) is None:
+    if isinstance(body, LocatedReferenceInput) and db.get(Building, body.predio_id) is None:
         raise HTTPException(422, "Selecione um prédio cadastrado.")
     reference = model(**body.model_dump())
     db.add(reference)
@@ -54,16 +54,48 @@ def create_reference(db, user, body, model, entity):
     except IntegrityError as exc:
         db.rollback()
         if getattr(exc.orig, "sqlstate", "") == "23505":
-            raise HTTPException(409, "Já existe um registro com esse nome.") from None
-        if isinstance(body, RoomInput) and getattr(exc.orig, "sqlstate", "") == "23503":
+            message = "Já existe um setor com esse nome neste prédio." if model is Sector else "Já existe um registro com esse nome."
+            raise HTTPException(409, message) from None
+        if isinstance(body, LocatedReferenceInput) and getattr(exc.orig, "sqlstate", "") == "23503":
             raise HTTPException(422, "Selecione um prédio cadastrado.") from None
         raise
     return {"id": reference.id, **body.model_dump()}
 
 
 @router.post("/setores", status_code=201, dependencies=[Depends(require_origin)])
-def create_sector(body: ReferenceInput, db: DB, user: CurrentUser):
+def create_sector(body: LocatedReferenceInput, db: DB, user: CurrentUser):
     return create_reference(db, user, body, Sector, "setores")
+
+
+class SectorRemoval(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    senha: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
+
+
+@router.delete("/setores/{sector_id}", status_code=204, dependencies=[Depends(require_origin)])
+def remove_sector(sector_id: int, body: SectorRemoval, db: DB, user: CurrentUser):
+    if user.perfil != "TITULAR":
+        raise HTTPException(403, "A exclusão de setores é exclusiva do titular.")
+    if not password_matches(body.senha, user.senha_hash):
+        raise HTTPException(403, "A senha informada está incorreta.")
+    sector = db.scalar(select(Sector).where(Sector.id == sector_id).with_for_update())
+    if sector is None:
+        raise HTTPException(404, "Setor não encontrado.")
+    if db.scalar(select(Asset.id).where(Asset.setor_id == sector_id).limit(1)) is not None:
+        raise HTTPException(409, "O setor possui bens cadastrados e não pode ser excluído.")
+    if db.scalar(select(WriteGrant.setor_id).where(WriteGrant.setor_id == sector_id).limit(1)) is not None:
+        raise HTTPException(409, "O setor possui vínculos de acesso e não pode ser excluído.")
+    if db.scalar(select(History.id).where(or_(History.antes["setor_id"].as_integer() == sector_id,
+                                              History.depois["setor_id"].as_integer() == sector_id)).limit(1)) is not None:
+        raise HTTPException(409, "O setor aparece no histórico patrimonial e não pode ser excluído.")
+    db.delete(sector)
+    try:
+        db.commit()
+    except IntegrityError as error:
+        db.rollback()
+        if getattr(error.orig, "sqlstate", "") == "23503":
+            raise HTTPException(409, "O setor possui vínculos e não pode ser excluído.") from None
+        raise
 
 
 @router.post("/categorias", status_code=201, dependencies=[Depends(require_origin)])
@@ -77,7 +109,7 @@ def create_building(body: ReferenceInput, db: DB, user: CurrentUser):
 
 
 @router.post("/salas", status_code=201, dependencies=[Depends(require_origin)])
-def create_room(body: RoomInput, db: DB, user: CurrentUser):
+def create_room(body: LocatedReferenceInput, db: DB, user: CurrentUser):
     return create_reference(db, user, body, Room, "salas")
 
 
@@ -95,22 +127,26 @@ def sector_summary(db: DB, user: CurrentUser, q: Annotated[DatabaseText, Query(m
                    categoria_id: int | None = None, setor_id: int | None = None, predio_id: int | None = None,
                    estado_conservacao: Annotated[DatabaseText | None, Query(max_length=160)] = None):
     filters = search_filters(q, categoria_id, setor_id, predio_id, estado_conservacao)
-    statement = (select(Asset.setor_id, Sector.nome, func.count(Asset.id)).select_from(Asset)
+    statement = (select(Asset.setor_id, Sector.nome, Sector.predio_id, func.count(Asset.id)).select_from(Asset)
                  .outerjoin(Sector, Asset.setor_id == Sector.id).where(*filters)
-                 .group_by(Asset.setor_id, Sector.nome).order_by(Sector.nome.asc().nulls_last(), Asset.setor_id))
+                 .group_by(Asset.setor_id, Sector.nome, Sector.predio_id)
+                 .order_by(Sector.nome.asc().nulls_last(), Asset.setor_id))
     rows = db.execute(statement).all()
-    if not q.strip() and categoria_id is None and predio_id is None and estado_conservacao is None:
-        counts = {key: total for key, _, total in rows}
+    if not q.strip() and categoria_id is None and estado_conservacao is None:
+        counts = {key: total for key, _, _, total in rows}
         sectors = select(Sector).order_by(Sector.nome, Sector.id)
         if setor_id is not None:
             sectors = sectors.where(Sector.id == setor_id)
-        cards = [{"id": sector.id, "nome": sector.nome, "total": counts.get(sector.id, 0)}
+        if predio_id is not None:
+            sectors = sectors.where(or_(Sector.predio_id == predio_id, Sector.id.in_(
+                select(Asset.setor_id).where(Asset.predio_id == predio_id))))
+        cards = [{"id": sector.id, "nome": sector.nome, "predio_id": sector.predio_id, "total": counts.get(sector.id, 0)}
                  for sector in db.scalars(sectors)]
         if None in counts:
-            cards.append({"id": None, "nome": "Sem setor informado", "total": counts[None]})
+            cards.append({"id": None, "nome": "Sem setor informado", "predio_id": None, "total": counts[None]})
         return cards
-    return [{"id": key, "nome": name or "Sem setor informado", "total": total}
-            for key, name, total in rows]
+    return [{"id": key, "nome": name or "Sem setor informado", "predio_id": building, "total": total}
+            for key, name, building, total in rows]
 
 
 @router.get("/bens")
@@ -155,6 +191,12 @@ def detail(asset_id: int, db: DB, user: CurrentUser):
     return get_asset(db, asset_id)
 
 
+def validate_sector_building(db, sector_id, building_id):
+    sector = db.get(Sector, sector_id) if sector_id is not None else None
+    if sector and sector.predio_id is not None and sector.predio_id != building_id:
+        raise HTTPException(422, "O setor precisa pertencer ao prédio selecionado.")
+
+
 def save_asset(db, user, body, asset=None, *, commit=True, batch_id=None, event_time=None):
     payload = body.model_dump(exclude={"versao"})
     for name, model in REFERENCES.items():
@@ -162,6 +204,7 @@ def save_asset(db, user, body, asset=None, *, commit=True, batch_id=None, event_
             raise HTTPException(422, "Selecione uma referência cadastrada.")
     if payload["sala_id"] is not None and db.get(Room, payload["sala_id"]).predio_id != payload["predio_id"]:
         raise HTTPException(422, "A sala precisa pertencer ao prédio selecionado.")
+    validate_sector_building(db, payload["setor_id"], payload["predio_id"])
     if user.perfil not in {"TITULAR", "ESTAGIARIO"}:
         raise HTTPException(403, "Perfil sem permissão de escrita.")
     before = None

@@ -340,3 +340,9 @@ tbody tr:focus-within { background: var(--subtle); }
 .duplicate-warning { background: #fff7ed; color: #92400e; border-left: 3px solid #d97706; border-radius: var(--small-radius); padding: 12px; }
 :root[data-theme="dark"] .duplicate-warning { background: #3a2719; color: #fde68a; }
 .duplicate-difference { font-weight: 650; }
+
+.sector-building-groups { display: grid; gap: var(--section-gap); }
+.sector-removal { position: fixed; inset: 0; margin: auto; width: min(480px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; color: var(--ink); }
+.sector-removal::backdrop { background: rgb(15 23 42 / .58); }
+.button.danger { background: var(--danger); color: #fff; }
+:root[data-theme="dark"] .button.danger { color: #0f172a; }

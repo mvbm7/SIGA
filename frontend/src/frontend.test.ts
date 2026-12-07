@@ -334,12 +334,13 @@ it('exibe somente cards de setor e agrupa categorias ao abrir o card', async () 
 })
 
 it('cadastra um setor na lista, mostra seu card vazio e abre a ficha com o setor selecionado', async () => {
-  const sector = { id: 12, nome: 'Biblioteca' }
+  const sector = { id: 12, nome: 'Biblioteca', predio_id: 2 }
   let registered = false
   fetchMock.mockImplementation((url: string) => {
     if (url.endsWith('/me')) return answer({ ...user, perfil: 'TITULAR' })
     if (url.endsWith('/setores')) { registered = true; return answer(sector, 201) }
     if (url.endsWith('/referencias')) return answer({ ...references,
+      predio_id: [{ id: 2, nome: 'Bloco A' }],
       setor_id: registered ? [...references.setor_id, sector] : references.setor_id,
       setores_escrita: registered ? [4, 12] : [4],
     })
@@ -353,10 +354,12 @@ it('cadastra um setor na lista, mostra seu card vazio e abre a ficha com o setor
   await trigger?.trigger('click')
   const sectorForm = wrapper.findComponent(ReferenceForm)
   await sectorForm.get('input').setValue('Biblioteca')
+  await sectorForm.get('select').setValue(2)
   await sectorForm.get('form').trigger('submit')
   await flushPromises()
   expect(sectorForm.text()).toContain('Setor cadastrado')
   expect(wrapper.get('.sector-card').text()).toContain('0 bens')
+  expect(wrapper.get('.sector-building-groups h2').text()).toBe('Bloco A')
   const link = wrapper.get('a[aria-label="Cadastrar bem em Biblioteca"]')
   expect(link.attributes('href')).toBe('/patrimonios/novo?setor=12')
   wrapper.unmount()

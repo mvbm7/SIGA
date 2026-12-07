@@ -61,7 +61,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -360,14 +360,29 @@ def test_reports_export_and_team_activity(client, scenario):
 
 def test_sector_creation_and_grouped_assets(client, scenario):
     passwords, payload, *_ = scenario
-    assert login(client, "estagiario", passwords[1]).status_code == 200
-    assert client.post("/api/setores", json={"nome": "Setor novo"}).status_code == 403
     assert login(client, "titular", passwords[0]).status_code == 200
-    sector = client.post("/api/setores", json={"nome": "  A - Setor novo  "})
+    building = client.post("/api/predios", json={"nome": "Prédio dos setores"}).json()["id"]
+    second_building = client.post("/api/predios", json={"nome": "Outro prédio dos setores"}).json()["id"]
+    fields = {"nome": "  A - Setor novo  ", "predio_id": building}
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.post("/api/setores", json=fields).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    sector = client.post("/api/setores", json=fields)
     assert sector.status_code == 201 and sector.json()["nome"] == "A - Setor novo"
     sector_id = sector.json()["id"]
-    assert client.post("/api/setores", json={"nome": "A - Setor novo"}).status_code == 409
-    assert client.post("/api/setores", json={"nome": "   "}).status_code == 422
+    assert client.post("/api/setores", json={**fields, "nome": "a - setor NOVO"}).status_code == 409
+    assert client.post("/api/setores", json={"nome": "   ", "predio_id": building}).status_code == 422
+    second = client.post("/api/setores", json={**fields, "predio_id": second_building})
+    assert second.status_code == 201
+    deletion = f"/api/setores/{second.json()['id']}"
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.request("DELETE", deletion, json={"senha": passwords[1]}).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    assert client.request("DELETE", deletion, json={"senha": "incorreta"}).status_code == 403
+    assert client.request("DELETE", deletion, json={"senha": passwords[0]}).status_code == 204
+    assert all(item["id"] != second.json()["id"] for item in client.get("/api/referencias").json()["setor_id"])
+    assert client.post("/api/bens", json={**payload, "numero_patrimonio": "AGR-ERR",
+                                         "setor_id": sector_id, "predio_id": second_building}).status_code == 422
     assert sector.json() in client.get("/api/referencias").json()["setor_id"]
     empty_card = {**sector.json(), "total": 0}
     assert empty_card in client.get("/api/setores/resumo").json()
@@ -375,8 +390,9 @@ def test_sector_creation_and_grouped_assets(client, scenario):
     assert client.get("/api/setores/resumo", params={"setor_id": sector_id, "q": "sem resultado"}).json() == []
     for index, target in enumerate((sector_id, None)):
         response = client.post("/api/bens", json={**payload, "numero_patrimonio": f"AGR-{index}",
-                                                  "nome": "Bem agrupado", "setor_id": target})
+                                                  "nome": "Bem agrupado", "setor_id": target, "predio_id": building})
         assert response.status_code == 201
+    assert client.request("DELETE", f"/api/setores/{sector_id}", json={"senha": passwords[0]}).status_code == 409
     params = {"q": "Bem agrupado", "agrupar_setor": True, "limite": 1}
     assert client.get("/api/bens", params=params).json()["itens"][0]["setor_id"] == sector_id
     assert client.get("/api/bens", params={**params, "pagina": 2}).json()["itens"][0]["setor_id"] is None
@@ -556,7 +572,7 @@ def test_rotas_exigem_autenticacao_e_respeitam_perfil(client, scenario):
         ("POST", "/api/auditorias/1/encerrar", {"incompleto": True}),
         ("POST", "/api/auditorias/1/reabrir", {"encerrada_em": "2026-01-01T12:00:00Z"}),
         ("POST", "/api/auditorias/1/inspecao/aprovar", {"encerrada_em": "2026-01-01T12:00:00Z"}),
-        ("POST", "/api/setores", {"nome": "Setor fictício"}),
+        ("POST", "/api/setores", {"nome": "Setor fictício", "predio_id": 1}),
         ("POST", "/api/categorias", {"nome": "Categoria fictícia"}),
         ("POST", "/api/predios", {"nome": "Prédio fictício"}),
         ("POST", "/api/salas", {"nome": "Sala fictícia", "predio_id": 1}),

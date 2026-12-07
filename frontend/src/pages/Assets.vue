@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ArrowLeft, ArrowRight, Building2, Plus, Search } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, Building2, Plus, Search, Trash2 } from '@lucide/vue'
 import { useRoute } from 'vue-router'
 import AssetFilters from '../components/AssetFilters.vue'
+import PasswordField from '../components/PasswordField.vue'
 import ReferenceForm from '../components/ReferenceForm.vue'
 import { useSession } from '../stores/session'
 import { api, query } from '../services/api'
 import { money, number } from '../services/format'
 import type { Asset, Reference, References } from '../types'
 
-interface SectorSummary { id: number | null; nome: string; total: number }
+interface SectorSummary { id: number | null; nome: string; total: number; predio_id?: number | null }
 const route = useRoute()
 const session = useSession()
 const newSector = ref(false)
@@ -24,6 +25,62 @@ const order = ref('nome')
 const direction = ref('asc')
 const page = ref(1)
 const sectors = ref<SectorSummary[]>([])
+const sectorGroups = computed(() => {
+  const buildings = new Map(references.value?.predio_id.map(item => [item.id, item.nome]))
+  const groups = new Map<number | null, SectorSummary[]>()
+  for (const sector of sectors.value) {
+    const id = sector.predio_id ?? null
+    const group = groups.get(id)
+    if (group) group.push(sector)
+    else groups.set(id, [sector])
+  }
+  return [...groups].map(([id, sectors]) => ({
+    id, name: id === null ? 'Sem prédio definido' : buildings.get(id) ?? 'Prédio indisponível', sectors,
+  })).sort((first, second) => first.id === null ? 1 : second.id === null ? -1 : first.name.localeCompare(second.name, 'pt-BR'))
+})
+const removalDialog = ref<HTMLDialogElement>()
+const selectedSector = ref<SectorSummary>()
+const removalBuilding = computed(() => references.value?.predio_id.find(item => item.id === selectedSector.value?.predio_id)?.nome)
+const removalPassword = ref('')
+const removalError = ref('')
+const removing = ref(false)
+const removalNotice = ref('')
+
+function confirmRemoval(sector: SectorSummary) {
+  selectedSector.value = sector
+  removalPassword.value = ''
+  removalError.value = ''
+  removalNotice.value = ''
+  removalDialog.value?.showModal()
+}
+
+function closeRemoval() {
+  if (removing.value) return
+  removalDialog.value?.close()
+  removalPassword.value = ''
+  selectedSector.value = undefined
+}
+
+async function removeSector() {
+  const sector = selectedSector.value
+  if (!sector?.id || removing.value) return
+  removing.value = true
+  removalError.value = ''
+  try {
+    await api('/setores/' + sector.id, { method: 'DELETE', body: JSON.stringify({ senha: removalPassword.value }) })
+  } catch (issue) {
+    removalError.value = (issue as Error).message
+    return
+  } finally {
+    removing.value = false
+    removalPassword.value = ''
+  }
+  closeRemoval()
+  removalNotice.value = 'Setor excluído.'
+  references.value = null
+  if (filters.value.setor_id === String(sector.id)) filters.value.setor_id = ''
+  await load(1, true)
+}
 const result = ref<{ total: number; itens: Asset[] }>({ total: 0, itens: [] })
 const pages = computed(() => Math.max(1, Math.ceil(result.value.total / 20)))
 const error = ref('')
@@ -121,7 +178,7 @@ watch(() => route.fullPath, () => {
       </button>
     </div>
   </div>
-  <div v-if="!inSector && newSector" id="new-sector-form"><ReferenceForm kind="setor" @created="sectorCreated" /></div>
+  <div v-if="!inSector && newSector" id="new-sector-form"><ReferenceForm kind="setor" :buildings="references?.predio_id" @created="sectorCreated" /></div>
   <template v-if="!inSector && references">
     <section v-if="showLocations" id="inventory-locations" class="panel stack inventory-locations">
       <h2>Prédios e salas</h2>
@@ -152,22 +209,48 @@ watch(() => route.fullPath, () => {
     <AssetFilters v-model="filters" :references="references" :hide-sector="inSector" />
     <button class="button secondary" :disabled="loading"><Search :size="17" /> Pesquisar</button>
   </form>
+  <p v-if="removalNotice" class="notice" role="status">{{ removalNotice }}</p>
+  <dialog ref="removalDialog" class="panel sector-removal" aria-labelledby="remove-sector-title" @cancel.prevent="closeRemoval">
+    <form v-if="selectedSector" class="stack" @submit.prevent="removeSector">
+      <h2 id="remove-sector-title">Excluir {{ selectedSector.nome }}?</h2>
+      <p v-if="removalBuilding">{{ removalBuilding }}</p>
+      <p>Tem certeza de que deseja excluir este setor? Confirme com sua senha atual.</p>
+      <PasswordField id="remove-sector-password" v-model="removalPassword" label="Senha atual"
+        autocomplete="current-password" maxlength="256" required />
+      <p v-if="removalError" class="error" role="alert">{{ removalError }}</p>
+      <div class="actions">
+        <button type="button" class="button secondary" :disabled="removing" @click="closeRemoval">Cancelar</button>
+        <button type="submit" class="button danger" :disabled="removing">{{ removing ? 'Excluindo…' : 'Confirmar exclusão' }}</button>
+      </div>
+    </form>
+  </dialog>
   <p v-if="loading" class="panel empty" role="status">Carregando patrimônios…</p>
   <p v-else-if="error" class="error" role="alert">{{ error }}</p>
   <template v-else-if="!inSector">
-    <div v-if="sectors.length" class="sector-cards">
-      <article v-for="sector in sectors" :key="sector.id ?? 'sem-setor'" class="panel sector-card">
-        <RouterLink class="sector-card-link"
-          :to="{ name: 'sector-assets', params: { setor: sector.id ?? 'sem-setor' }, query: { ...applied, setor_id: undefined } }">
-          <span class="metric-icon"><Building2 :size="20" aria-hidden="true" /></span>
-          <span><strong>{{ sector.nome }}</strong><small>{{ number.format(sector.total) }} {{ sector.total === 1 ? 'bem' : 'bens' }}</small></span>
-          <ArrowRight :size="18" aria-hidden="true" />
-        </RouterLink>
-        <RouterLink v-if="sector.id !== null" class="button secondary sector-card-action"
-          :to="{ name: 'create', query: { setor: String(sector.id) } }" :aria-label="'Cadastrar bem em ' + sector.nome">
-          <Plus :size="16" aria-hidden="true" /> Cadastrar bem
-        </RouterLink>
-      </article>
+    <div v-if="sectorGroups.length" class="sector-building-groups">
+      <section v-for="group in sectorGroups" :key="group.id ?? 'sem-predio'" class="stack">
+        <h2>{{ group.name }}</h2>
+        <div class="sector-cards">
+          <article v-for="sector in group.sectors" :key="sector.id ?? 'sem-setor'" class="panel sector-card">
+            <RouterLink class="sector-card-link"
+              :to="{ name: 'sector-assets', params: { setor: sector.id ?? 'sem-setor' }, query: { ...applied, setor_id: undefined } }">
+              <span class="metric-icon"><Building2 :size="20" aria-hidden="true" /></span>
+              <span><strong>{{ sector.nome }}</strong><small>{{ number.format(sector.total) }} {{ sector.total === 1 ? 'bem' : 'bens' }}</small></span>
+              <ArrowRight :size="18" aria-hidden="true" />
+            </RouterLink>
+            <div v-if="sector.id !== null" class="heading-actions">
+              <RouterLink class="button secondary sector-card-action"
+                :to="{ name: 'create', query: { setor: String(sector.id) } }" :aria-label="'Cadastrar bem em ' + sector.nome">
+                <Plus :size="16" aria-hidden="true" /> Cadastrar bem
+              </RouterLink>
+              <button v-if="session.user?.perfil === 'TITULAR'" type="button" class="icon-button"
+                :aria-label="'Excluir setor ' + sector.nome" title="Excluir setor" @click="confirmRemoval(sector)">
+                <Trash2 :size="17" aria-hidden="true" />
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
     </div>
     <p v-else class="panel empty" role="status">Nenhum patrimônio encontrado.</p>
   </template>

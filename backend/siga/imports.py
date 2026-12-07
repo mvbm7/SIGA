@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from .assets import save_asset
+from .assets import save_asset, validate_sector_building
 from .auth import CurrentUser, DB, require_origin
 from .duplicates import check, compare, reconcile, serial
 from .inbox import notify
@@ -148,6 +148,7 @@ def process_upload(db, user, data, formato, categoria_id, predio_id, setor_id, c
     for model, key in ((Category, categoria_id), (Building, predio_id), (Sector, setor_id)):
         if not 0 < key <= 2147483647 or db.get(model, key) is None:
             raise HTTPException(422, "Selecione categoria, prédio e setor cadastrados antes do upload.")
+    validate_sector_building(db, setor_id, predio_id)
     defaults = {"categoria_id": categoria_id, "predio_id": predio_id, "setor_id": setor_id}
     if colunas:
         return parse(data, formato, defaults, columns_only=True)

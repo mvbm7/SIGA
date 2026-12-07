@@ -29,6 +29,12 @@ class Building(Reference, Base):
 class Sector(Reference, Base):
     __tablename__ = "setor"
 
+    nome: Mapped[str] = mapped_column(String(160))
+    predio_id: Mapped[int | None] = mapped_column(ForeignKey("predio.id"), index=True)
+
+
+Index("uq_setor_predio_nome", Sector.predio_id, func.lower(func.btrim(Sector.nome)), unique=True)
+
 
 class Room(Base):
     __tablename__ = "sala"

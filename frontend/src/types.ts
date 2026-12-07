@@ -34,7 +34,7 @@ export interface Reference { id: number; nome: string }
 export interface References {
   categoria_id: Reference[]
   predio_id: Reference[]
-  setor_id: Reference[]
+  setor_id: (Reference & { predio_id?: number | null })[]
   sala_id: (Reference & { predio_id: number })[]
   setores_escrita: number[]
   estados: string[]

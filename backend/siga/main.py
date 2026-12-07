@@ -11,7 +11,7 @@ from .config import origin
 
 app = FastAPI(title="SIGA", version="0.1.0", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=[origin], allow_credentials=True,
-                   allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type"])
+                   allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type"])
 for module in (auth, assets, dashboard, history, duplicates, audit, imports, inbox, intelligence, reports, search, spreadsheets, users):
     app.include_router(module.router, prefix="/api")
 

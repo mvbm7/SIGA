@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ArrowLeft, Pencil, Save } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '../services/api'
-import { money } from '../services/format'
+import { money, sectorLabel } from '../services/format'
 import DuplicateWarnings from '../components/DuplicateWarnings.vue'
 import AssetImport from '../components/AssetImport.vue'
 import ReferenceForm from '../components/ReferenceForm.vue'
@@ -47,8 +47,20 @@ const canWrite = computed(() => Boolean(references.value && (create.value || rec
 function choices(key: typeof referenceFields[number]) {
   const options = references.value?.[key] ?? []
   if (key === 'sala_id') return references.value?.sala_id.filter(room => room.predio_id === form.value.predio_id) ?? []
-  if (key === 'setor_id') return options.filter(option => references.value?.setores_escrita.includes(option.id))
+  if (key === 'setor_id') return references.value?.setor_id.filter(option =>
+    references.value?.setores_escrita.includes(option.id) &&
+    (form.value.predio_id === null || option.predio_id == null || option.predio_id === form.value.predio_id)) ?? []
   return options
+}
+function locationChanged(key: typeof referenceFields[number]) {
+  const sector = references.value?.setor_id.find(item => item.id === form.value.setor_id)
+  if (key === 'predio_id') {
+    form.value.sala_id = null
+    if (sector?.predio_id != null && sector.predio_id !== form.value.predio_id) form.value.setor_id = null
+  } else if (key === 'setor_id' && sector?.predio_id != null && sector.predio_id !== form.value.predio_id) {
+    form.value.predio_id = sector.predio_id
+    form.value.sala_id = null
+  }
 }
 function addCategory(category: Reference) {
   if (!references.value) return
@@ -73,7 +85,10 @@ async function load() {
     references.value = refs
     record.value = asset
     form.value = { ...empty }
-    if (create.value && initialSector.value) form.value.setor_id = Number(initialSector.value)
+    if (create.value && initialSector.value) {
+      form.value.setor_id = Number(initialSector.value)
+      locationChanged('setor_id')
+    }
     if (asset) for (const key of fieldKeys) Object.assign(form.value, { [key]: asset[key] })
   } catch (issue) {
     if (current === request) error.value = (issue as Error).message
@@ -150,9 +165,9 @@ async function submit() {
       <label>Nome<input v-model="form.nome" required maxlength="160"></label>
       <label class="full">Descrição<textarea v-model="form.descricao" maxlength="4000" rows="3"></textarea></label>
       <label v-for="key in referenceFields" :key="key">{{ fields[key] }}
-        <select v-model="form[key]" @change="key === 'predio_id' && (form.sala_id = null)">
+        <select v-model="form[key]" @change="locationChanged(key)">
           <option :value="null">Não informado</option>
-          <option v-for="option in choices(key)" :key="option.id" :value="option.id">{{ option.nome }}</option>
+          <option v-for="option in choices(key)" :key="option.id" :value="option.id">{{ key === 'setor_id' ? sectorLabel(option, references?.predio_id) : option.nome }}</option>
         </select>
       </label>
       <label v-for="key in simpleFields" :key="key">{{ fields[key] }}<input v-model="form[key]" maxlength="160"></label>

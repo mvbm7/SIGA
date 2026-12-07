@@ -310,6 +310,26 @@ def run_flow(client, passwords, sector_id, baseline):
             accessibility("comparação de duplicidades no tema claro")
             click("[aria-label='Ativar tema escuro']")
             accessibility("comparação de duplicidades no tema escuro")
+            click("nav a[href='/patrimonios']")
+            button("Novo setor")
+            fill("form[aria-label='Cadastrar setor'] input", "Setor temporário")
+            script("""const select = document.querySelector("form[aria-label='Cadastrar setor'] select");
+                select.selectedIndex = [...select.options].findIndex(option => option.text === 'Prédio do navegador');
+                select.dispatchEvent(new Event('change', {bubbles: true}));""")
+            click("form[aria-label='Cadastrar setor'] button")
+            wait_for(lambda: script("""return [...document.querySelectorAll('.sector-building-groups section')].some(group =>
+                group.querySelector('h2').textContent === 'Prédio do navegador' && group.textContent.includes('Setor temporário'));"""))
+            click("[aria-label='Excluir setor Setor temporário']")
+            button("Cancelar")
+            assert script("return !document.querySelector('dialog.sector-removal[open]')")
+            click("[aria-label='Excluir setor Setor temporário']")
+            fill("#remove-sector-password", "senha-incorreta")
+            button("Confirmar exclusão")
+            body_mentions("A senha informada está incorreta.")
+            fill("#remove-sector-password", passwords[0])
+            button("Confirmar exclusão")
+            body_mentions("Setor excluído.")
+            wait_for(lambda: script("""return !document.querySelector('[aria-label="Excluir setor Setor temporário"]')"""))
         finally:
             with suppress(httpx.TimeoutException):
                 client.delete(prefix, timeout=3).raise_for_status()

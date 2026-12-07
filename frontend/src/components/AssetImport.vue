@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { sectorLabel } from '../services/format'
 import { api, query } from '../services/api'
 import type { References } from '../types'
 
@@ -11,7 +12,8 @@ interface Preview {
   importados: number
 }
 const props = defineProps<{ references: References | null; initialSector?: string }>()
-const defaults = ref({ categoria_id: '', predio_id: '', setor_id: props.initialSector ?? '' })
+const initialBuilding = props.references?.setor_id.find(item => String(item.id) === props.initialSector)?.predio_id
+const defaults = ref({ categoria_id: '', predio_id: initialBuilding == null ? '' : String(initialBuilding), setor_id: props.initialSector ?? '' })
 const file = ref<File>()
 const result = ref<Preview>()
 const columns = ref<string[]>([])
@@ -31,6 +33,13 @@ const busy = ref(false)
 const error = ref('')
 const imported = ref<ImportItem[]>([])
 const ready = computed(() => Object.values(defaults.value).every(Boolean))
+function locationChanged(key: keyof typeof fields) {
+  const sector = props.references?.setor_id.find(item => String(item.id) === defaults.value.setor_id)
+  if (sector?.predio_id == null) return
+  const building = String(sector.predio_id)
+  if (key === 'setor_id') defaults.value.predio_id = building
+  if (key === 'predio_id' && building !== defaults.value.predio_id) defaults.value.setor_id = ''
+}
 const fields = { categoria_id: 'Categoria', predio_id: 'Prédio', setor_id: 'Setor' }
 const keys = Object.keys(fields) as (keyof typeof fields)[]
 const template = 'data:text/csv;charset=utf-8,' + encodeURIComponent('numero_patrimonio;nome;descricao;fabricante;modelo;numero_serie;data_aquisicao;valor_aquisicao;estado_conservacao;responsavel;situacao\n')
@@ -84,9 +93,9 @@ async function send(mode: 'columns' | 'preview' | 'confirm') {
     <p>Envie uma planilha que você já tem. Escolha a categoria, o prédio e o setor para o lote. Os campos opcionais vazios podem ser preenchidos depois na ficha.</p>
     <div class="form-grid">
       <label v-for="key in keys" :key="key">{{ fields[key] }}
-        <select v-model="defaults[key]" :disabled="busy">
+        <select v-model="defaults[key]" :disabled="busy" @change="locationChanged(key)">
           <option value="">Selecione</option>
-          <option v-for="entry in references?.[key]" :key="entry.id" :value="String(entry.id)">{{ entry.nome }}</option>
+          <option v-for="entry in references?.[key]" :key="entry.id" :value="String(entry.id)">{{ key === 'setor_id' ? sectorLabel(entry, references?.predio_id) : entry.nome }}</option>
         </select>
       </label>
     </div>
