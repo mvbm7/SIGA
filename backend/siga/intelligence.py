@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StrictInt, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import func, select
 from typing import Annotated
 
 from .assets import filter_assets
@@ -106,7 +106,7 @@ def named_filters(db, text, dimensions):
     return chosen, labels
 
 
-def facts_for(db, question):
+def facts_for(db, question, explicit=None, manufacturer=None, condition=None):
     text = f" {normalize(question)} "
     if any(term in text for term in (" senha ", " cpf ", " sql ", " numero de serie ", " quem ",
                                     " listar usuarios ", " nome do usuario ", " numero patrimonial ")):
@@ -126,13 +126,31 @@ def facts_for(db, question):
     if "20" in text and re.search(r"\b20\d{2}\b", text) and period is None:
         raise ValueError("Informe o mês e o ano no formato AAAA-MM.")
     chosen, labels = named_filters(db, text, dimensions)
+    if explicit:
+        for label, _, model, field in DIMENSIONS.values():
+            if field not in explicit or model is None:
+                continue
+            reference = db.get(model, explicit[field])
+            if reference is None:
+                raise ValueError("O recorte solicitado não foi encontrado.")
+            if field in chosen and chosen[field] != reference.id:
+                raise ValueError("A pergunta e o filtro selecionado apontam para recortes diferentes.")
+            if field not in chosen:
+                chosen[field] = reference.id
+                labels.append(f"{label}: {reference.nome}")
     filters = filter_assets(**chosen)
+    if manufacturer:
+        filters.append(Asset.fabricante.icontains(manufacturer, autoescape=True))
+        labels.append(f"Fabricante: {manufacturer}")
+    if condition:
+        filters.append(func.lower(func.btrim(Asset.estado_conservacao)) == condition.lower())
+        labels.append(f"Conservação: {condition}")
     if period and not team:
         start, end = period
         filters.extend((Asset.criado_em >= datetime.combine(start, time.min, LOCAL),
                         Asset.criado_em < datetime.combine(end, time.min, LOCAL)))
         labels.append(f"Cadastros de {start:%m/%Y}")
-    if team and chosen:
+    if team and (chosen or manufacturer or condition):
         raise ValueError("A atividade disponível é o total da equipe. Remova o recorte por setor ou categoria.")
     data = indicators(db, filters)
     if team:
@@ -174,6 +192,10 @@ def facts_for(db, question):
 
 
 def model_settings():
+    if os.getenv("SIGEP_AI_ENABLED", "true").lower() != "true" or os.getenv(
+        "SIGEP_AI_PROVIDER", "ollama"
+    ).strip().lower() != "ollama":
+        return None
     url = os.getenv("SIGA_OLLAMA_URL", "").rstrip("/")
     model = os.getenv("SIGA_OLLAMA_MODELO", "llama3.2:latest").strip()
     try:

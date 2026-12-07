@@ -61,3 +61,9 @@ Em ambientes existentes, atualize as dependências, aplique a revisão `0014` co
 ```
 
 Proteja a chave e preserve uma cópia segura separada do backup do banco. As réplicas da mesma instalação devem usar a mesma chave. Sem ela, o segundo fator de contas já protegidas fica indisponível. Execute `./scripts/siga limpar-eventos-de-seguranca` diariamente no ambiente para aplicar a retenção de 90 dias também nos dias sem acessos.
+
+## SIGA Inteligência
+
+Atualize as dependências com `./scripts/siga preparar`, aplique a migração aditiva `0015` com `./scripts/siga migrar` e reinicie a API. A aba **Análise inteligente** inclui conversas privadas, consultas e processamento local de anexos.
+
+Para homologar o Gemini gratuito, configure no ambiente do backend `SIGEP_AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.8-flash` e `GEMINI_API_KEY`. Use um projeto Google sem faturamento habilitado e confirme isso com `SIGEP_AI_BILLING_DISABLED=true` antes de executar `./scripts/siga testar-gemini --operador email-da-conta-local`. O teste envia somente uma entrada fictícia fixa. O chatbot mantém os dados institucionais no SIGA. O Ollama permanece selecionável pela configuração documentada acima. A busca de anexos usa PostgreSQL textual e funciona sem pgvector.

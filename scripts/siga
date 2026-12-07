@@ -59,13 +59,18 @@ case "${1:-}" in
     cd backend
     exec ../.venv/bin/python -m siga.prune_security
     ;;
+  testar-gemini)
+    shift
+    cd backend
+    exec ../.venv/bin/python -m siga.intelligence_probe "$@"
+    ;;
   testar)
     (cd backend && ../.venv/bin/python -m pytest)
     npm --prefix frontend run build
     npm --prefix frontend test
     ;;
   *)
-    printf 'Uso: %s {preparar|migrar|duplicidades-verificar|demo [--dados]|isolado|api|web|limpar-eventos-de-seguranca|testar}\n' "$0"
+    printf 'Uso: %s {preparar|migrar|duplicidades-verificar|demo [--dados]|isolado|api|web|limpar-eventos-de-seguranca|testar-gemini|testar}\n' "$0"
     exit 2
     ;;
 esac

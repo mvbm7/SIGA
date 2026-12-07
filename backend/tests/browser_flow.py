@@ -204,6 +204,17 @@ def run_flow(client, passwords, sector_id, baseline):
                 events = db.scalars(select(History).where(History.bem_id == asset.id).order_by(History.versao)).all()
                 assert [event.operacao for event in events] == ["INCLUSAO", "EDICAO"]
                 assert events[-1].depois["valor_aquisicao"] == "30.75"
+            click("nav a[href='/analise']")
+            body_mentions("SIGA Inteligência")
+            fill('form[aria-label="Enviar mensagem"] textarea', 'Qual é o total de patrimônios?')
+            button("Enviar")
+            body_mentions("Consulta realizada com dados do SIGA.")
+            body_mentions("Total de patrimônios")
+            button("Fixar")
+            body_mentions("Desafixar")
+            call("POST", "/refresh", {})
+            body_mentions("SIGA Inteligência")
+            body_mentions("Fixadas")
             click(".topbar a[href='/perfil']")
             body_mentions("Minha atividade recente")
             body_mentions("Cadastro de bem")
@@ -296,10 +307,12 @@ def run_flow(client, passwords, sector_id, baseline):
             click("input[type=checkbox]")
             fill("input[maxlength='160']:not([placeholder])", "Auditoria de navegador")
             button("Confirmar abertura")
-            body_mentions("Auditoria de navegador · Aberta")
+            body_mentions("Auditoria de navegador")
+            wait_for(lambda: script("return document.querySelector('.status-heading .status-chip[data-signal=info]')?.textContent === 'Aberta'"))
             click("input[type=checkbox]")
             button("Encerrar sessão")
-            body_mentions("Auditoria de navegador · Incompleto")
+            body_mentions("Auditoria de navegador")
+            wait_for(lambda: script("return document.querySelector('.status-heading .status-chip[data-signal=warning]')?.textContent === 'Incompleto'"))
             accessibility("inspeção de auditoria")
             click(".inbox-trigger")
             body_mentions("Auditoria incompleta")
@@ -311,7 +324,8 @@ def run_flow(client, passwords, sector_id, baseline):
             button("Aprovar resultado")
             body_mentions("Resultado aprovado em")
             button("Reabrir sessão")
-            body_mentions("Auditoria de navegador · Aberta")
+            body_mentions("Auditoria de navegador")
+            wait_for(lambda: script("return document.querySelector('.status-heading .status-chip[data-signal=info]')?.textContent === 'Aberta'"))
             created = call("POST", "/execute/async", {"args": [], "script": """
                 const done = arguments[0];
                 async function seed() {

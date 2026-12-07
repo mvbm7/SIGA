@@ -460,19 +460,25 @@ it('valida confirmação da senha e cadastra uma conta de titular', async () => 
   wrapper.unmount()
 })
 
-it('apresenta indicadores calculados quando o Ollama não está configurado', async () => {
+it('apresenta indicadores do chatbot sem provedor externo', async () => {
+  const conversation = { id: 'ficticia', titulo: 'Nova conversa', fixada: false, arquivada: false,
+    atualizada_em: '2026-12-07T13:00:00Z', mensagens: [], anexos: [], anteriores: null }
   fetchMock.mockImplementation((url: string) => {
     if (url.endsWith('/me')) return answer(user)
-    if (url.endsWith('/estado')) return answer({ configurado: false, modelo: null })
-    return answer({ mensagem: 'Indicadores calculados pelo SIGA.', modelo: null, escopo: [], destaques: [],
-      dados: [{ rotulo: 'Total de patrimônios', valor: 51, unidade: 'bens' }] })
+    if (url.endsWith('/chat/estado')) return answer({ configurado: false, modelo: null, provedor: 'local', ferramentas: [] })
+    if (url.includes('/conversas?')) return answer({ itens: [], mais: false })
+    if (url.endsWith('/mensagens')) return Promise.resolve(new Response(JSON.stringify({
+      evento: 'mensagem', mensagem: { id: 1, pergunta: 'Qual é o total de patrimônios?', estado: 'CONCLUIDA',
+        resposta: { texto: 'Indicadores calculados pelo SIGA.', dados: [{ rotulo: 'Total de patrimônios', valor: 51, unidade: 'bens' }] } },
+    }) + '\n'))
+    return answer(conversation)
   })
   const { global } = await setup('/analise')
   const wrapper = mount(Intelligence, { global })
   await flushPromises()
-  expect(wrapper.text()).toContain('O Ollama está desativado')
+  expect(wrapper.text()).toContain('Consultas e análises locais disponíveis')
   await wrapper.get('textarea').setValue('Qual é o total de patrimônios?')
-  await wrapper.get('form').trigger('submit')
+  await wrapper.get('form[aria-label="Enviar mensagem"]').trigger('submit')
   await flushPromises()
   expect(wrapper.get('table').text()).toContain('51 bens')
   wrapper.unmount()
