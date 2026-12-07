@@ -105,15 +105,15 @@ async function logout() {
         <button class="icon-button collapse" :aria-expanded="!compact" aria-controls="navegacao" :aria-label="compact ? 'Expandir menu' : 'Recolher menu'" @click="compact = !compact"><PanelLeftClose :size="18" /></button>
       </div>
       <nav id="navegacao" aria-label="Menu principal">
-        <RouterLink to="/" :data-tone="moduleTone('/')" exact-active-class="active" title="Visão geral" @click="closeMenu(true)"><LayoutDashboard :size="19" /><span>Visão geral</span></RouterLink>
-        <RouterLink to="/patrimonios" :data-tone="moduleTone('/patrimonios')" exact-active-class="active" title="Patrimônios" :class="{ active: route.path.startsWith('/patrimonios/') }" @click="closeMenu(true)"><Archive :size="19" /><span>Patrimônios</span></RouterLink>
-        <RouterLink to="/planilhas" :data-tone="moduleTone('/planilhas')" active-class="active" title="Planilhas" @click="closeMenu(true)"><FileSpreadsheet :size="19" /><span>Planilhas</span></RouterLink>
-        <RouterLink to="/historico" :data-tone="moduleTone('/historico')" active-class="active" title="Histórico cadastral" @click="closeMenu(true)"><History :size="19" /><span>Histórico cadastral</span></RouterLink>
-        <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/auditoria" :data-tone="moduleTone('/auditoria')" active-class="active" title="Auditoria patrimonial" @click="closeMenu(true)"><ClipboardCheck :size="19" /><span>Auditoria patrimonial</span></RouterLink>
-        <RouterLink to="/estoque" :data-tone="moduleTone('/estoque')" active-class="active" title="Estoque patrimonial" @click="closeMenu(true)"><Warehouse :size="19" /><span>Estoque patrimonial</span></RouterLink>
-        <RouterLink to="/relatorios" :data-tone="moduleTone('/relatorios')" active-class="active" title="Relatórios e indicadores" @click="closeMenu(true)"><ChartNoAxesCombined :size="19" /><span>Relatórios e indicadores</span></RouterLink>
-        <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/usuarios/novo" :data-tone="moduleTone('/usuarios/novo')" active-class="active" title="Cadastro de usuários" @click="closeMenu(true)"><UserPlus :size="19" /><span>Cadastro de usuários</span></RouterLink>
-        <RouterLink to="/analise" :data-tone="moduleTone('/analise')" active-class="active" title="Análise inteligente" @click="closeMenu(true)"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
+        <RouterLink to="/" exact-active-class="active" title="Visão geral" @click="closeMenu(true)"><LayoutDashboard :size="19" /><span>Visão geral</span></RouterLink>
+        <RouterLink to="/patrimonios" exact-active-class="active" title="Patrimônios" :class="{ active: route.path.startsWith('/patrimonios/') }" @click="closeMenu(true)"><Archive :size="19" /><span>Patrimônios</span></RouterLink>
+        <RouterLink to="/planilhas" active-class="active" title="Planilhas" @click="closeMenu(true)"><FileSpreadsheet :size="19" /><span>Planilhas</span></RouterLink>
+        <RouterLink to="/historico" active-class="active" title="Histórico cadastral" @click="closeMenu(true)"><History :size="19" /><span>Histórico cadastral</span></RouterLink>
+        <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/auditoria" active-class="active" title="Auditoria patrimonial" @click="closeMenu(true)"><ClipboardCheck :size="19" /><span>Auditoria patrimonial</span></RouterLink>
+        <RouterLink to="/estoque" active-class="active" title="Estoque patrimonial" @click="closeMenu(true)"><Warehouse :size="19" /><span>Estoque patrimonial</span></RouterLink>
+        <RouterLink to="/relatorios" active-class="active" title="Relatórios e indicadores" @click="closeMenu(true)"><ChartNoAxesCombined :size="19" /><span>Relatórios e indicadores</span></RouterLink>
+        <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/usuarios/novo" active-class="active" title="Cadastro de usuários" @click="closeMenu(true)"><UserPlus :size="19" /><span>Cadastro de usuários</span></RouterLink>
+        <RouterLink to="/analise" active-class="active" title="Análise inteligente" @click="closeMenu(true)"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
       </nav>
       <div class="sidebar-footer">
         <button type="button" class="sidebar-account-link" aria-label="Sair" title="Sair" @click="logout">

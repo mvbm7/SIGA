@@ -40,16 +40,6 @@
   background: radial-gradient(ellipse 55rem 24rem at 100% 0%,
     color-mix(in srgb, var(--accent) 6%, transparent), transparent);
 }
-.sidebar {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 6%, var(--panel)), var(--panel) 52%);
-}
-.sidebar nav a > svg { color: var(--accent); }
-.sidebar nav a.active,
-.sidebar nav a.active:hover {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
-  box-shadow: inset 3px 0 0 var(--accent);
-}
 .module-accent {
   height: 3px;
   width: min(66%, 248px);
