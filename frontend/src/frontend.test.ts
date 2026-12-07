@@ -491,3 +491,55 @@ it('abre o cadastro pelo link da tela de login sem pedir autenticação', async 
   page.unmount()
   login.unmount()
 })
+
+it('abre detalhes dos cards com o recorte aplicado e mantém a atividade no escopo da equipe', async () => {
+  const summary = {
+    ...data, total: 5, descartados: 1, valor_aquisicao: '125.50', sem_valor: 2, setores: 1,
+    atividade: [{ mes: '2026-12', cadastros: 9, edicoes: 4, planilhas: 0, bens_importados: 0, conferencias: 1 }],
+    distribuicoes: { ...data.distribuicoes, setores: [
+      { nome: 'Laboratório', chave: 4, total: 5, percentual: 100 },
+    ] },
+  }
+  fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
+    : url.endsWith('/referencias') ? answer(references) : answer(summary))
+  const { global } = await setup('/relatorios')
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  vi.stubGlobal('IntersectionObserver', class {
+    observe() {}
+    disconnect() {}
+  })
+  const wrapper = mount(Dashboard, { global, attachTo: document.body })
+  await flushPromises()
+  const dialog = document.querySelector<HTMLDialogElement>('.report-dialog')!
+  dialog.showModal = () => { dialog.open = true }
+  dialog.close = () => { dialog.open = false; dialog.dispatchEvent(new Event('close')) }
+  try {
+    const total = wrapper.findAll('.metric button')[0]
+    await total.trigger('click')
+    await flushPromises()
+    expect(dialog.open).toBe(true)
+    expect(dialog.textContent).toContain('Descartados na ficha atual')
+    expect(dialog.textContent).toContain('20%')
+    dialog.close()
+    await wrapper.findAll('.metric button')[1].trigger('click')
+    await flushPromises()
+    expect(dialog.textContent).toContain('R$ 125,50')
+    expect(dialog.textContent).toContain('Bens sem valor')
+    dialog.close()
+    await wrapper.findAll('select')[1].setValue('4')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('[aria-label="Detalhes de Patrimônios por setor"]').trigger('click')
+    await flushPromises()
+    expect(dialog.textContent).toContain('Recorte: Laboratório')
+    expect(dialog.querySelector('a')?.getAttribute('href')).toContain('setor_id=4')
+    dialog.close()
+    await wrapper.get('[aria-label="Detalhes de Atividade da equipe · Cadastros"]').trigger('click')
+    await flushPromises()
+    expect(dialog.textContent).toContain('Recorte: toda a equipe')
+    expect(dialog.textContent).toContain('2026-12')
+  } finally {
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+  }
+})

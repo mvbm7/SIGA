@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { SlidersHorizontal } from '@lucide/vue'
 import AssetFilters from '../components/AssetFilters.vue'
 import ChartPanel from '../components/ChartPanel.vue'
 import PatrimonySummary from '../components/PatrimonySummary.vue'
+import { money, number, sectorLabel } from '../services/format'
 import { api, query } from '../services/api'
 import type { Dashboard, Point, References, TeamMonth } from '../types'
 
@@ -72,6 +73,87 @@ const groups = [
 function assetsFor(field: string, point: Point) {
   return { name: 'assets', query: { ...applied.value, [field]: String(point.chave) } }
 }
+type Metric = 'total' | 'value' | 'categories' | 'sectors'
+type DetailKey = Metric | typeof groups[number]['key'] | 'evolution' | 'disposal' | 'activity'
+interface Detail {
+  title: string
+  method: string
+  facts?: [string, string][]
+  points?: Point[]
+  field?: string
+  column?: string
+  unit?: string
+}
+const openKey = ref<DetailKey>()
+const dialog = ref<HTMLDialogElement>()
+let trigger: HTMLElement | null = null
+const detail = computed<Detail | null>(() => {
+  const current = data.value
+  const key = openKey.value
+  if (!current || !key) return null
+  const total = number.format(current.total)
+  const group = groups.find(item => item.key === key)
+  if (group) return { title: group.title,
+    method: 'O percentual de cada grupo usa o total de bens do recorte, incluindo os registros sem classificação.',
+    points: distributions.value?.[group.key], field: group.field }
+  switch (key) {
+    case 'total':
+      return { title: 'Total de patrimônios', method: 'Conta as fichas patrimoniais que correspondem aos filtros aplicados.',
+        facts: [['Bens no recorte', total], ['Descartados na ficha atual', number.format(current.descartados)],
+          ['Demais situações', number.format(current.total - current.descartados)]], points: disposalPoints.value, column: 'Situação' }
+    case 'value':
+      return { title: 'Valor de aquisição', method: 'Soma os valores de aquisição informados nas fichas do recorte.',
+        facts: [['Valor de aquisição', money(current.valor_aquisicao)], ['Bens com valor', number.format(current.total - current.sem_valor)],
+          ['Bens sem valor', number.format(current.sem_valor)], ['Bens no recorte', total]] }
+    case 'categories':
+    case 'sectors': {
+      const isCategory = key === 'categories'
+      return { title: isCategory ? 'Categorias' : 'Setores',
+        method: isCategory ? 'Conta as categorias com pelo menos um bem no recorte.' : 'Conta os setores com pelo menos um bem no recorte.',
+        facts: [[isCategory ? 'Categorias com bens' : 'Setores com bens', number.format(isCategory ? current.categorias : current.setores)],
+          [isCategory ? 'Bens sem categoria' : 'Bens sem setor',
+            number.format(current.distribuicoes[isCategory ? 'categorias' : 'setores'].find(point => point.ausente)?.total ?? 0)]],
+        points: current.distribuicoes[isCategory ? 'categorias' : 'setores'], field: isCategory ? 'categoria_id' : 'setor_id' }
+    }
+    case 'evolution':
+      return { title: 'Evolução dos cadastros', method: 'Agrupa as fichas do recorte pelo mês de criação, no horário de Fortaleza.',
+        column: 'Mês', points: current.evolucao }
+    case 'disposal':
+      return { title: 'Situação de descarte', method: 'Classifica o bem pela situação cadastrada na ficha atual.',
+        column: 'Situação', points: disposalPoints.value }
+    case 'activity':
+      return { title: 'Atividade da equipe · ' + activityMetrics[activityMetric.value],
+        method: 'Agrupa os registros mensais da equipe em todos os setores, no horário de Fortaleza.',
+        column: 'Mês', points: activityPoints.value, unit: 'Registros' }
+  }
+  return null
+})
+const hasPercent = computed(() => detail.value?.points?.some(point => point.percentual !== undefined))
+const scope = computed(() => {
+  const current = applied.value
+  const sector = references.value?.setor_id.find(item => String(item.id) === current.setor_id)
+  return [
+    references.value?.categoria_id.find(item => String(item.id) === current.categoria_id)?.nome,
+    sector && sectorLabel(sector, references.value?.predio_id),
+    references.value?.predio_id.find(item => String(item.id) === current.predio_id)?.nome,
+    current.estado_conservacao,
+  ].filter(Boolean).join(' · ')
+})
+function pointName(field: string | undefined, point: Point) {
+  const sector = field === 'setor_id' && references.value?.setor_id.find(item => item.id === point.chave)
+  return sector ? sectorLabel(sector, references.value?.predio_id) : point.nome
+}
+async function showDetail(key: DetailKey, element: HTMLElement) {
+  trigger = element
+  openKey.value = key
+  await nextTick()
+  if (dialog.value && !dialog.value.open) dialog.value.showModal()
+}
+function afterClose() {
+  openKey.value = undefined
+  trigger?.focus()
+  trigger = null
+}
 onMounted(load)
 </script>
 
@@ -89,22 +171,21 @@ onMounted(load)
   <p v-if="loading" class="panel empty" role="status">Carregando indicadores…</p>
   <p v-else-if="error" class="panel error" role="alert">{{ error }}</p>
   <template v-if="data">
-    <PatrimonySummary :data="data" />
+    <PatrimonySummary :data="data" interactive @details="(key, event) => showDetail(key, event.currentTarget as HTMLElement)" />
     <div class="charts-grid">
-      <ChartPanel v-for="group in groups" :key="group.key" :title="group.title" :subtitle="group.subtitle" :points="distributions?.[group.key] ?? []" :kind="group.kind">
-        <template #group="{ point }">
-          <RouterLink v-if="point.chave != null" :to="assetsFor(group.field, point)">{{ point.nome }}</RouterLink>
-          <span v-else>{{ point.nome }}</span>
-        </template>
-      </ChartPanel>
-      <ChartPanel title="Evolução dos cadastros" subtitle="Bens cadastrados por mês" :points="data.evolucao" kind="line" />
-      <ChartPanel title="Situação de descarte" subtitle="Bens com situação Descartado na ficha atual" :points="disposalPoints" kind="pie" />
+      <ChartPanel v-for="group in groups" :key="group.key" :title="group.title" :subtitle="group.subtitle"
+        :points="distributions?.[group.key] ?? []" :kind="group.kind" modal-details @details="showDetail(group.key, $event)" />
+      <ChartPanel title="Evolução dos cadastros" subtitle="Bens cadastrados por mês" :points="data.evolucao" kind="line"
+        modal-details @details="showDetail('evolution', $event)" />
+      <ChartPanel title="Situação de descarte" subtitle="Bens com situação Descartado na ficha atual" :points="disposalPoints" kind="pie"
+        modal-details @details="showDetail('disposal', $event)" />
       <section class="activity-panel">
         <div class="activity-tabs" aria-label="Indicador de atividade">
           <button v-for="(label, key) in activityMetrics" :key="key" type="button" class="button secondary"
             :aria-pressed="activityMetric === key" @click="activityMetric = key">{{ label }}</button>
         </div>
-        <ChartPanel :title="'Atividade da equipe · ' + activityMetrics[activityMetric]" subtitle="Totais mensais da equipe em todos os setores" :points="activityPoints" kind="line" unit="registros" />
+        <ChartPanel :title="'Atividade da equipe · ' + activityMetrics[activityMetric]" subtitle="Totais mensais da equipe em todos os setores" :points="activityPoints" kind="line" unit="registros"
+          modal-details @details="showDetail('activity', $event)" />
       </section>
       <article class="panel methodology">
         <h2>Metodologia</h2>
@@ -113,4 +194,48 @@ onMounted(load)
       </article>
     </div>
   </template>
+  <Teleport to="body">
+    <dialog ref="dialog" class="panel report-dialog" aria-labelledby="report-detail-title" @close="afterClose">
+      <div v-if="detail" class="stack">
+        <header class="report-detail-header">
+          <h2 id="report-detail-title">{{ detail.title }}</h2>
+          <button type="button" class="button secondary" autofocus @click="dialog?.close()">Fechar</button>
+        </header>
+        <p>{{ detail.method }}</p>
+        <p class="muted">{{ openKey === 'activity' ? 'Recorte: toda a equipe' : 'Recorte: ' + (scope || 'todos os patrimônios') }}</p>
+        <dl v-if="detail.facts" class="report-facts">
+          <div v-for="[label, value] in detail.facts" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+        </dl>
+        <p v-if="detail.points && !detail.points.length">Sem dados para este recorte.</p>
+        <div v-else-if="detail.points" class="table-wrap" tabindex="0" aria-label="Dados detalhados">
+          <table>
+            <thead><tr><th scope="col">{{ detail.column ?? 'Grupo' }}</th><th scope="col">{{ detail.unit ?? 'Bens' }}</th>
+              <th v-if="hasPercent" scope="col">Percentual</th></tr></thead>
+            <tbody>
+              <tr v-for="point in detail.points" :key="point.chave ?? point.nome">
+                <th scope="row">
+                  <RouterLink v-if="detail.field && point.chave != null" :to="assetsFor(detail.field, point)"
+                    @click="dialog?.close()">{{ pointName(detail.field, point) }}</RouterLink>
+                  <template v-else>{{ pointName(detail.field, point) }}</template>
+                </th>
+                <td>{{ number.format(point.total) }}</td>
+                <td v-if="hasPercent">{{ point.percentual === undefined ? '—' : number.format(point.percentual) + '%' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </dialog>
+  </Teleport>
 </template>
+
+
+<style scoped>
+.report-dialog { width: min(calc(100% - 2rem), 46rem); max-height: 85dvh; margin: auto; overflow: auto; color: var(--ink); }
+.report-dialog::backdrop { background: rgb(15 23 42 / 68%); }
+.report-detail-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
+.report-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
+.report-facts div { border: 1px solid var(--border); border-radius: var(--small-radius); padding: .75rem; }
+.report-facts dt { color: var(--muted); }
+.report-facts dd { font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
+</style>

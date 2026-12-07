@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Maximize2 } from '@lucide/vue'
 import { init, use, type EChartsType, type EChartsCoreOption } from 'echarts/core'
 import { BarChart, LineChart, PieChart, TreemapChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, LegendComponent, TooltipComponent, DataZoomComponent } from 'echarts/components'
@@ -10,7 +11,15 @@ import { number } from '../services/format'
 
 use([BarChart, LineChart, PieChart, TreemapChart, AriaComponent, GridComponent, LegendComponent, TooltipComponent, DataZoomComponent, SVGRenderer])
 
-const props = defineProps<{ title: string; subtitle: string; points: Point[]; kind: 'bar' | 'horizontal' | 'line' | 'pie' | 'treemap'; unit?: string }>()
+const props = defineProps<{ title: string; subtitle: string; points: Point[]; kind: 'bar' | 'horizontal' | 'line' | 'pie' | 'treemap'; unit?: string; modalDetails?: boolean }>()
+const emit = defineEmits<{ details: [trigger: HTMLButtonElement] }>()
+const detailsButton = ref<HTMLButtonElement>()
+function openFromPanel(event: MouseEvent) {
+  const target = event.target
+  if (detailsButton.value && target instanceof Element && !target.closest('.chart, button, a, details')) {
+    emit('details', detailsButton.value)
+  }
+}
 const element = ref<HTMLElement>()
 const theme = useTheme()
 let chart: EChartsType | undefined
@@ -122,11 +131,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <article class="panel chart-panel">
-    <h2>{{ title }}</h2><p class="muted">{{ subtitle }}</p>
+  <article class="panel chart-panel" :class="{ 'chart-panel-details': modalDetails }" @click="openFromPanel">
+    <div class="chart-heading">
+      <h2>{{ title }}</h2>
+      <button v-if="modalDetails" ref="detailsButton" type="button" class="button secondary" aria-haspopup="dialog"
+        :aria-label="'Detalhes de ' + title" @click="detailsButton && emit('details', detailsButton)"><Maximize2 :size="15" aria-hidden="true" /> Detalhes</button>
+    </div>
+    <p class="muted">{{ subtitle }}</p>
     <p v-if="!points.length" class="empty" role="status">Sem dados para este recorte.</p>
-    <div ref="element" v-show="points.length" class="chart" role="img" :aria-label="title + '. Valores disponíveis na tabela a seguir.'" />
-    <details v-if="points.length">
+    <div ref="element" v-show="points.length" class="chart" role="img" :aria-label="title + (modalDetails ? '. Use o botão Detalhes para consultar a tabela.' : '. Valores disponíveis na tabela a seguir.')" />
+    <details v-if="points.length && !modalDetails">
       <summary>Ver dados</summary>
       <div class="table-wrap"><table>
         <thead><tr><th scope="col">Grupo</th><th scope="col">Total</th><th v-if="points[0]?.percentual !== undefined" scope="col">Percentual</th></tr></thead>
@@ -135,3 +149,10 @@ onBeforeUnmount(() => {
     </details>
   </article>
 </template>
+
+
+<style scoped>
+.chart-panel-details { cursor: pointer; }
+.chart-panel-details .chart { cursor: default; }
+.chart-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem 1rem; }
+</style>
