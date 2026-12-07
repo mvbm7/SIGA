@@ -4,6 +4,8 @@ import Duplicates from './pages/Duplicates.vue'
 import Dashboard from './pages/Dashboard.vue'
 import Overview from './pages/Overview.vue'
 import Profile from './pages/Profile.vue'
+import ConquestAdmin from './pages/ConquestAdmin.vue'
+import { useConquests } from './stores/conquests'
 import Assets from './pages/Assets.vue'
 import AssetPage from './pages/AssetPage.vue'
 import Login from './pages/Login.vue'
@@ -31,6 +33,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/usuarios/novo', name: 'user-registration', component: UserRegistration },
       { path: '/analise', name: 'intelligence', component: Intelligence },
       { path: '/planilhas', name: 'spreadsheets', component: Spreadsheets },
+      { path: '/conquistas/administracao', name: 'conquest-admin', component: ConquestAdmin },
       { path: '/perfil', name: 'profile', component: Profile },
       { path: '/historico', name: 'history', component: History },
       { path: '/auditoria', name: 'audit', component: Audit },
@@ -44,6 +47,12 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       catch { return { name: 'login', query: { indisponivel: '1' } } }
     }
     if (!session.user && !to.meta.public) return { name: 'login' }
+    if (to.name === 'conquest-admin') {
+      if (session.user?.perfil !== 'TITULAR') return { name: 'dashboard' }
+      const conquests = useConquests()
+      await conquests.load(false)
+      if (!conquests.admin) return { name: 'dashboard' }
+    }
     if ((to.name === 'audit' || to.name === 'user-registration') && session.user?.perfil !== 'TITULAR') return { name: 'dashboard' }
     if (session.user && to.meta.public) return { name: 'dashboard' }
   })

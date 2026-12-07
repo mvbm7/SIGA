@@ -349,3 +349,16 @@ tbody tr:focus-within { background: var(--subtle); }
 .sector-removal::backdrop { background: rgb(15 23 42 / .58); }
 .button.danger { background: var(--danger); color: #fff; }
 :root[data-theme="dark"] .button.danger { color: #0f172a; }
+
+.conquest-overview, .performance-panel { margin-top: var(--section-gap); }
+.conquest-rank { display: flex; align-items: center; gap: 8px; }
+.conquest-rank svg { color: #b27a29; flex-shrink: 0; }
+.conquest-rank small { margin-inline-start: auto; }
+.conquest-admin-item + .conquest-admin-item { padding-top: 12px; border-top: 1px solid var(--border); }
+.xp-trigger { gap: 4px; padding-inline: 8px; white-space: nowrap; }
+.xp-trigger progress { width: 32px; height: 6px; }
+.performance-panel progress, .inbox-panel progress, .conquest-overview progress { accent-color: var(--brand); }
+@media (max-width: 760px) {
+  .xp-trigger .xp-wide { display: none; }
+  .xp-trigger { font-size: 12px; }
+}

@@ -39,3 +39,15 @@ cd backend
 ```
 
 Use a configuração de banco do ambiente de destino. As contas novas já recebem o e-mail no cadastro. A vinculação preserva a senha, o perfil e o histórico.
+
+## Conquistas em demonstração
+
+Aplique a revisão `0012` com `./scripts/siga migrar` em ambientes existentes. Em banco descartável, inicie com os seguintes parâmetros e a data de início desejada:
+
+```bash
+SIGA_CONQUISTAS_MODO=demonstracao \
+SIGA_CONQUISTAS_INICIO=2026-01-01 \
+./scripts/siga isolado
+```
+
+Entre como estagiário e ative a participação em **Meu perfil → Meu desempenho**. A exibição do nome no ranking é opcional. Titulares acessam **Gerenciar desafios** nos destaques da Visão geral. Para ambiente institucional, configure `SIGA_CONQUISTAS_MODO=institucional` e a data acordada. Nesse modo, um titular precisa validar a contribuição antes que ela pontue.

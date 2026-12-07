@@ -340,6 +340,41 @@ def run_flow(client, passwords, sector_id, baseline):
             button("Confirmar exclusão")
             body_mentions("Setor excluído.")
             wait_for(lambda: script("""return !document.querySelector('[aria-label="Excluir setor Setor temporário"]')"""))
+            if os.getenv("SIGA_CONQUISTAS_MODO") == "demonstracao":
+                click("nav a[href='/']")
+                click("a[href='/conquistas/administracao']")
+                body_mentions("Administração de Conquistas")
+                button("Novo desafio")
+                body_mentions("Salvar rascunho")
+                click("[aria-label='Sair']")
+                fill("input[autocomplete=username]", "estagiario.demo@siga.example")
+                fill("input[type=password]", passwords[1])
+                click("form button.primary")
+                click(".topbar a[href='/perfil']")
+                body_mentions("Meu desempenho")
+                click("#conquistas input[type=checkbox]")
+                click("#conquistas label:nth-of-type(2) input")
+                button("Salvar preferências")
+                body_mentions("Preferências salvas.")
+                xp = call("POST", "/execute/async", {"args": [], "script": """
+                    const done = arguments[0];
+                    async function add() {
+                      const refs = await fetch('/api/referencias').then(response => response.json());
+                      const response = await fetch('/api/bens', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({numero_patrimonio: 'XP-NAVEGADOR', nome: 'Bem de experiência',
+                          descricao: 'Descrição de teste', categoria_id: refs.categoria_id[0].id,
+                          predio_id: refs.predio_id[0].id, setor_id: refs.setor_id.find(s => !s.predio_id).id})});
+                      return (await response.json()).xp_concedido;
+                    }
+                    add().then(done, () => done(null));
+                """})
+                assert xp == 10
+                call("POST", "/url", {"url": origin + "/perfil?aba=conquistas"})
+                body_mentions("10 XP válidos")
+                body_mentions("Primeiro passo")
+                click("[aria-label='Ver experiência']")
+                body_mentions("XP para o próximo nível")
+                accessibility("experiência e perfil")
         finally:
             with suppress(httpx.TimeoutException):
                 client.delete(prefix, timeout=3).raise_for_status()

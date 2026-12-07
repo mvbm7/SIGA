@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { Archive, ArrowRight, ChartNoAxesCombined, FileSpreadsheet, History, Sparkles } from '@lucide/vue'
 import { api } from '../services/api'
+import ConquestOverview from '../components/ConquestOverview.vue'
 import DuplicateMonitor from '../components/DuplicateMonitor.vue'
 import PatrimonySummary from '../components/PatrimonySummary.vue'
 import type { Asset, Dashboard } from '../types'
@@ -82,4 +83,5 @@ onMounted(() => {
       </ul>
     </section>
   </div>
+  <ConquestOverview />
 </template>

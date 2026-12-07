@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import PerformancePanel from '../components/PerformancePanel.vue'
 import PasswordField from '../components/PasswordField.vue'
 import { api } from '../services/api'
 import { useSession } from '../stores/session'
@@ -120,4 +121,5 @@ onMounted(load)
       <p v-else>Nenhuma atividade registrada para sua conta.</p>
     </section>
   </div>
+  <PerformancePanel id="conquistas" />
 </template>

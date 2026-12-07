@@ -69,3 +69,7 @@ class AssetRead(AssetInput):
     versao: int
     criado_em: datetime
     atualizado_em: datetime
+
+
+class AssetMutation(AssetRead):
+    xp_concedido: int = 0

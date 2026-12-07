@@ -61,7 +61,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0011"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -822,3 +822,131 @@ def test_similaridade_cadastral_exige_evidencia_alem_do_modelo(client, scenario)
     result = client.post(path, json={"dados": extra}).json()
     assert result["suspeitas"][0]["confianca"] == "BAIXA"
     assert client.post(path, json={"dados": {**extra, "descricao": None}}).json()["suspeitas"] == []
+
+
+def test_conquistas_livro_razao_ranking_e_desafio(client, scenario, monkeypatch):
+    from siga import conquests_config
+
+    passwords, payload, *_ = scenario
+    monkeypatch.setattr(conquests_config, "demo", True)
+    monkeypatch.setenv("SIGA_CONQUISTAS_MODO", "demonstracao")
+    monkeypatch.setenv("SIGA_CONQUISTAS_INICIO", "2020-01-01")
+    assert login(client, "titular", passwords[0]).status_code == 200
+    building = client.post("/api/predios", json={"nome": "Prédio dos testes de XP"}).json()["id"]
+    start = now() - timedelta(minutes=1)
+    deadline = now() + timedelta(days=1)
+    challenge = {"titulo": "Meta de teste", "descricao": "Uma ficha válida.", "tipo": "CADASTRO",
+                 "coletivo": True, "objetivo": 1, "minimo": 1, "recompensa": 3,
+                 "inicio": start.isoformat(), "fim": deadline.isoformat()}
+    response = client.post("/api/conquistas/desafios", json=challenge)
+    assert response.status_code == 201, response.text
+    path = f"/api/conquistas/desafios/{response.json()['id']}"
+    assert client.put(path + "/estado", json={"acao": "PUBLICAR"}).status_code == 200
+    assert client.put(path, json=challenge).status_code == 409
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.post("/api/conquistas/desafios", json=challenge).status_code == 403
+    assert client.put("/api/conquistas/preferencias", json={"participar": True, "ranking": True}).status_code == 200
+    body = {**payload, "nome": "Ficha fictícia para XP", "descricao": "Descrição de teste",
+            "numero_patrimonio": "XP-00001", "predio_id": building}
+    created = client.post("/api/bens", json=body)
+    assert created.status_code == 201, created.text
+    assert created.json()["xp_concedido"] == 10
+    assert client.post("/api/bens", json=body).status_code == 409
+    assert client.get("/api/conquistas/me").json()["xp"] == 13
+    asset_url = f"/api/bens/{created.json()['id']}"
+    changed = client.put(asset_url, json={**body, "descricao": None, "versao": 1}).json()
+    assert changed["versao"] == 2
+    assert client.put(asset_url, json={**body, "versao": 2}).json()["xp_concedido"] == 0
+    for period in ("semanal", "mensal", "geral"):
+        result = client.get("/api/conquistas/ranking", params={"periodo": period}).json()
+        assert result["posicao"] == 1 and result["itens"][0]["nome"]
+    assert client.get("/api/conquistas/me").json()["medalhas"][0]["desbloqueada_em"]
+    ledger = client.get("/api/conquistas/historico").json()["itens"]
+    original = next(row for row in ledger if row["tipo"] == "CADASTRO")
+    assert sorted(row["xp"] for row in ledger) == [3, 10]
+    review = f"/api/conquistas/revisoes/{original['contribuicao_id']}"
+    assert client.put(review, json={"decisao": "INVALIDADA", "motivo": "Decisão não autorizada."}).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    assert client.put(review, json={"decisao": "INVALIDADA", "motivo": "Contribuição invalidada na conferência."}).status_code == 200
+    assert client.put(review, json={"decisao": "INVALIDADA", "motivo": "Tentativa repetida."}).status_code == 409
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.get("/api/conquistas/me").json()["xp"] == 0
+    assert sorted(item["xp"] for item in client.get("/api/conquistas/historico").json()["itens"]) == [-10, -3, 3, 10]
+    assert client.get("/api/conquistas/ranking").json()["itens"] == []
+    with Session(engine) as db:
+        with pytest.raises(DBAPIError, match="livro-razão"):
+            db.execute(text("UPDATE lancamento_xp SET xp = 1"))
+        db.rollback()
+
+
+def test_conquistas_pendencia_complementacao_e_privacidade(client, scenario, monkeypatch):
+    from siga import conquests_config
+
+    passwords, payload, *_ = scenario
+    monkeypatch.setattr(conquests_config, "demo", True)
+    monkeypatch.setenv("SIGA_CONQUISTAS_MODO", "demonstracao")
+    monkeypatch.setenv("SIGA_CONQUISTAS_INICIO", "2020-01-01")
+    assert login(client, "titular", passwords[0]).status_code == 200
+    building = client.post("/api/predios", json={"nome": "Prédio do teste de complementação"}).json()["id"]
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.put("/api/conquistas/preferencias", json={"participar": True}).status_code == 200
+    initial = client.get("/api/conquistas/me").json()["xp"]
+    incomplete = {**payload, "nome": "Complementação fictícia", "numero_patrimonio": "XP-00002", "predio_id": building}
+    asset = client.post("/api/bens", json=incomplete).json()
+    assert asset["xp_concedido"] == 0
+    complete = {**incomplete, "descricao": "Descrição acrescentada de forma verificável", "numero_serie": "XP-QA-556"}
+    assert client.put(f"/api/bens/{asset['id']}", json={**complete, "versao": 1}).json()["xp_concedido"] == 5
+    duplicate = {**complete, "numero_patrimonio": "XP-00003"}
+    assert client.post("/api/bens", json=duplicate).json()["xp_concedido"] == 0
+    state = client.get("/api/conquistas/me").json()
+    assert state["xp"] == initial + 5 and state["pendentes"] == 1
+    assert client.get("/api/conquistas/ranking").json()["itens"] == []
+    assert client.get("/api/conquistas/historico").json()["itens"][0]["status"] == "PENDENTE"
+    assert login(client, "titular", passwords[0]).status_code == 200
+    review_id = client.get("/api/conquistas/revisoes").json()["itens"][0]["id"]
+    assert client.put(f"/api/conquistas/revisoes/{review_id}",
+                      json={"decisao": "REJEITADA", "motivo": "Duplicidade confirmada para o teste."}).status_code == 200
+
+
+def test_conquistas_fronteiras_de_periodo_e_nivel(monkeypatch):
+    from datetime import datetime, timezone
+    from siga.conquests import level, period_start
+
+    monkeypatch.setenv("SIGA_CONQUISTAS_CATALOGO_SIMBOLICO", "true")
+    instant = datetime(2026, 6, 1, 1, tzinfo=timezone.utc)
+    assert period_start("mensal", instant).isoformat() == "2026-05-01T00:00:00-03:00"
+    assert period_start("semanal", instant).isoformat() == "2026-05-25T00:00:00-03:00"
+    instant = instant.replace(hour=3)
+    assert period_start("semanal", instant).isoformat() == "2026-06-01T00:00:00-03:00"
+    assert level(250)["progresso"] == 50
+    assert level(500)["nivel"] == 2
+    assert level(10000)["proximo"] is None
+
+
+def test_conquistas_institucional_exige_validacao_independente(client, scenario, monkeypatch):
+    from siga import conquests_config
+
+    passwords, payload, _, _ = scenario
+    monkeypatch.setattr(conquests_config, "demo", False)
+    monkeypatch.setenv("SIGA_CONQUISTAS_MODO", "institucional")
+    monkeypatch.setenv("SIGA_CONQUISTAS_INICIO", "2020-01-01")
+    assert login(client, "titular", passwords[0]).status_code == 200
+    building = client.post("/api/predios", json={"nome": "Prédio da homologação institucional de XP"}).json()["id"]
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.put("/api/conquistas/preferencias", json={"participar": True, "ranking": True}).status_code == 200
+    initial = client.get("/api/conquistas/me").json()["xp"]
+    body = {**payload, "numero_patrimonio": "XP-INST-01", "nome": "Ficha para conferência",
+            "descricao": "Descrição fictícia para homologação", "predio_id": building}
+    response = client.post("/api/bens", json=body)
+    assert response.status_code == 201, response.text
+    assert response.json()["xp_concedido"] == 0
+    assert client.get("/api/conquistas/me").json()["xp"] == initial
+    pending = client.get("/api/conquistas/historico").json()["itens"][0]
+    assert (pending["status"], pending["regra"]) == ("PENDENTE", "institucional-v1")
+    assert login(client, "titular", passwords[0]).status_code == 200
+    url = f"/api/conquistas/revisoes/{pending['contribuicao_id']}"
+    review = {"decisao": "VALIDADA", "motivo": "Conferência independente da ficha e da etiqueta."}
+    assert client.put(url, json=review).status_code == 200
+    assert client.put(url, json=review).status_code == 409
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    assert client.get("/api/conquistas/me").json()["xp"] == initial + 10

@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, UserPlus, X } from '@lucide/vue'
 import Brand from './components/Brand.vue'
 import GlobalSearch from './components/GlobalSearch.vue'
 import Inbox from './components/Inbox.vue'
+import ExperienceHeader from './components/ExperienceHeader.vue'
+import { useConquests } from './stores/conquests'
 import { useSession } from './stores/session'
 import { useTheme } from './stores/theme'
 
 const session = useSession()
+const conquests = useConquests()
+watch(() => session.user?.id, () => conquests.reset(), { flush: 'sync' })
 const theme = useTheme()
 const route = useRoute()
 const router = useRouter()
@@ -19,6 +23,7 @@ const closeButton = ref<HTMLButtonElement>()
 const content = ref<HTMLElement>()
 const searchPanel = ref<InstanceType<typeof GlobalSearch>>()
 const inboxPanel = ref<InstanceType<typeof Inbox>>()
+const experiencePanel = ref<InstanceType<typeof ExperienceHeader>>()
 let wide: MediaQueryList | undefined
 function handleWidth(event: MediaQueryListEvent) {
   if (event.matches) mobile.value = false
@@ -99,10 +104,11 @@ async function logout() {
       <header class="topbar">
         <button ref="menuButton" class="icon-button mobile-menu" :aria-expanded="mobile" aria-controls="menu" aria-label="Abrir menu" @click="openMenu"><Menu :size="20" /></button>
         <span class="topbar-title">SIGA</span>
-        <GlobalSearch ref="searchPanel" @opened="inboxPanel?.close()" />
+        <GlobalSearch ref="searchPanel" @opened="inboxPanel?.close(); experiencePanel?.close()" />
         <div class="account">
           <button class="icon-button" :aria-label="theme.dark ? 'Ativar tema claro' : 'Ativar tema escuro'" @click="theme.toggle()"><Sun v-if="theme.dark" :size="19" /><Moon v-else :size="19" /></button>
-          <Inbox ref="inboxPanel" @opened="searchPanel?.close()" />
+          <Inbox ref="inboxPanel" @opened="searchPanel?.close(); experiencePanel?.close()" />
+          <ExperienceHeader ref="experiencePanel" @opened="searchPanel?.close(); inboxPanel?.close()" />
           <RouterLink class="avatar profile-avatar" :to="{ name: 'profile' }" title="Meu perfil" aria-label="Meu perfil">
             {{ session.user.nome.trim().slice(0, 1).toLocaleUpperCase('pt-BR') }}
           </RouterLink>

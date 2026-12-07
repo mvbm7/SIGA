@@ -28,6 +28,8 @@ def authorized(user):
 
 
 def target(kind, related_id):
+    if kind == "CONQUISTA":
+        return "/perfil?aba=conquistas"
     if kind == "AUDITORIA":
         return f"/auditoria?sessao={related_id}"
     if kind == "DUPLICIDADE":

@@ -28,6 +28,7 @@ export interface Asset extends AssetInput {
   versao: number
   criado_em: string
   atualizado_em: string
+  xp_concedido?: number
 }
 
 export interface Reference { id: number; nome: string }

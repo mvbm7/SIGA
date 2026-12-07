@@ -7,10 +7,12 @@ import { money, sectorLabel } from '../services/format'
 import DuplicateWarnings from '../components/DuplicateWarnings.vue'
 import AssetImport from '../components/AssetImport.vue'
 import ReferenceForm from '../components/ReferenceForm.vue'
+import { useConquests } from '../stores/conquests'
 import { useSession } from '../stores/session'
 import type { Asset, AssetInput, Reference, References } from '../types'
 
 const session = useSession()
+const conquests = useConquests()
 const route = useRoute()
 const router = useRouter()
 const empty: AssetInput = {
@@ -40,6 +42,7 @@ const initialSector = computed(() => {
 })
 const loading = ref(true)
 const saving = ref(false)
+const experience = ref(0)
 const error = ref('')
 const invalid = ref<string[]>([])
 const conflictingId = ref<number>()
@@ -131,6 +134,8 @@ async function submit() {
     const result = await api<Asset>(create.value ? '/bens' : '/bens/' + record.value?.id, {
       method: create.value ? 'POST' : 'PUT', body: JSON.stringify(data),
     })
+    experience.value = result.xp_concedido ?? 0
+    if (experience.value > 0 && session.user?.perfil === 'ESTAGIARIO') void conquests.load(true)
     await router.push({ name: 'detail', params: { id: result.id }, query: { salvo: create.value ? 'novo' : 'edicao' } })
   } catch (issue) {
     error.value = (issue as Error).message
@@ -154,6 +159,7 @@ async function submit() {
       :to="{ name: 'create', query: { setor: initialSector || undefined, modo: 'planilha' } }">Importar planilha</RouterLink>
   </nav>
   <p v-if="route.query.salvo" class="notice" role="status">{{ route.query.salvo === 'novo' ? 'Patrimônio cadastrado.' : 'Alterações salvas.' }}</p>
+  <p v-if="route.query.salvo && experience > 0" class="notice" role="status">+{{ experience }} XP por contribuição validada.</p>
   <p v-if="error" class="error" role="alert">{{ error }}<span v-if="invalid.length"> {{ invalid.map(key => fields[key as keyof AssetInput] ?? key).join(', ') }}.</span></p>
   <RouterLink v-if="conflictingId" class="back-link" :to="{ name: 'detail', params: { id: conflictingId } }">Ver patrimônio já cadastrado</RouterLink>
   <ReferenceForm kind="categoria" v-if="route.name === 'edit' && record && record.categoria_id === null && !loading && session.user?.perfil === 'TITULAR'" @created="addCategory" />

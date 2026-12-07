@@ -6,9 +6,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from .auth import CurrentUser, DB, MAX_PASSWORD_LENGTH, password_matches, require_origin
+from .conquests import register as register_contribution, lock_contribution_candidate
 from .duplicates import FIELDS as DUPLICATE_FIELDS, reconcile
 from .models import Asset, Building, Category, History, Room, Sector, WriteGrant
-from .schemas import AssetEdit, AssetInput, AssetRead, DatabaseText, ReferenceID, ShortText
+from .schemas import AssetEdit, AssetInput, AssetMutation, AssetRead, DatabaseText, ReferenceID, ShortText
 
 router = APIRouter()
 REFERENCES = {"categoria_id": Category, "predio_id": Building, "setor_id": Sector, "sala_id": Room}
@@ -230,13 +231,17 @@ def save_asset(db, user, body, asset=None, *, commit=True, batch_id=None, event_
             asset.atualizado_em = event_time
     try:
         db.flush()
-        db.add(History(bem_id=asset.id, autor_id=user.id, versao=asset.versao, lote_id=batch_id,
+        history = History(bem_id=asset.id, autor_id=user.id, versao=asset.versao, lote_id=batch_id,
                        **({"ocorrido_em": event_time} if event_time is not None else {}),
                        operacao="EDICAO" if before is not None else "INCLUSAO",
-                       campos=changed, antes=before, depois=after))
+                       campos=changed, antes=before, depois=after)
+        db.add(history)
         if commit:
             if before is None or set(changed).intersection(DUPLICATE_FIELDS):
+                lock_contribution_candidate(db, asset.numero_serie)
                 reconcile(db, asset, user.id, may_resolve=before is not None)
+            db.flush()
+            asset.xp_concedido = register_contribution(db, user, history)
             db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -248,11 +253,11 @@ def save_asset(db, user, body, asset=None, *, commit=True, batch_id=None, event_
     return asset
 
 
-@router.post("/bens", response_model=AssetRead, status_code=201, dependencies=[Depends(require_origin)])
+@router.post("/bens", response_model=AssetMutation, status_code=201, dependencies=[Depends(require_origin)])
 def create(body: AssetInput, db: DB, user: CurrentUser):
     return save_asset(db, user, body)
 
 
-@router.put("/bens/{asset_id}", response_model=AssetRead, dependencies=[Depends(require_origin)])
+@router.put("/bens/{asset_id}", response_model=AssetMutation, dependencies=[Depends(require_origin)])
 def update(asset_id: int, body: AssetEdit, db: DB, user: CurrentUser):
     return save_asset(db, user, body, get_asset(db, asset_id, lock=True))
