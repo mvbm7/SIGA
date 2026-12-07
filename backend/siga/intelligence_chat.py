@@ -27,7 +27,7 @@ from .auth import CurrentUser, DB, now, require_origin
 from .config import engine
 from .intelligence import normalize
 from .intelligence_documents import FORMATS
-from .intelligence_models import Attachment, Conversation, Fragment, Turn, Usage
+from .intelligence_models import Attachment, Conversation, Fragment, Proposal, Turn, Usage
 from .intelligence_provider import integer_setting, provider_highlights, settings
 from .intelligence_tools import TOOLS, ToolInput, compare_sheet, comparison_file, read_tool
 from .schemas import DatabaseText, ShortText
@@ -66,7 +66,9 @@ class Feedback(BaseModel):
 
 
 def own_conversation(db, user_id, conversation_id, *, lock=False):
-    statement = select(Conversation).where(Conversation.id == conversation_id, Conversation.usuario_id == user_id)
+    statement = select(Conversation).where(
+        Conversation.id == conversation_id, Conversation.usuario_id == user_id, Conversation.excluida_em.is_(None),
+    )
     row = db.scalar(statement.with_for_update() if lock else statement)
     if row is None:
         raise HTTPException(404, "Conversa não encontrada.")
@@ -113,7 +115,9 @@ def usage(db: DB, user: CurrentUser):
 @router.get("/conversas")
 def conversations(db: DB, user: CurrentUser, q: DatabaseText = Query("", max_length=120),
                   arquivo: bool = False, pagina: int = Query(1, ge=1, le=10000)):
-    statement = select(Conversation).where(Conversation.usuario_id == user.id, Conversation.arquivada == arquivo)
+    statement = select(Conversation).where(
+        Conversation.usuario_id == user.id, Conversation.arquivada == arquivo, Conversation.excluida_em.is_(None),
+    )
     if q.strip():
         statement = statement.where(or_(Conversation.titulo.icontains(q.strip(), autoescape=True),
             select(Turn.id).where(Turn.conversa_id == Conversation.id,
@@ -157,6 +161,24 @@ def edit_conversation(conversation_id: UUID, body: ConversationEdit, db: DB, use
         setattr(row, field, value)
     db.commit()
     return conversation_view(row)
+
+
+@router.delete("/conversas/{conversation_id}", status_code=204, dependencies=[Origin])
+def delete_conversation(conversation_id: UUID, db: DB, user: CurrentUser):
+    row = db.scalar(select(Conversation).where(
+        Conversation.id == conversation_id, Conversation.usuario_id == user.id,
+    ).with_for_update())
+    if row is None:
+        raise HTTPException(404, "Conversa não encontrada.")
+    if row.excluida_em is None:
+        row.excluida_em = now()
+        db.execute(update(Turn).where(
+            Turn.conversa_id == conversation_id, Turn.estado == "PROCESSANDO",
+        ).values(estado="CANCELADA"))
+        db.execute(update(Proposal).where(
+            Proposal.conversa_id == conversation_id, Proposal.estado == "PENDENTE",
+        ).values(estado="CANCELADA"))
+        db.commit()
 
 
 def attachment_limit():

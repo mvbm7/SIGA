@@ -17,6 +17,7 @@ class Conversation(Base):
     titulo: Mapped[str] = mapped_column(String(160))
     fixada: Mapped[bool]
     arquivada: Mapped[bool]
+    excluida_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     criada_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     atualizada_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

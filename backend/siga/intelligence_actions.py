@@ -60,7 +60,7 @@ def session_id(db, request, user_id):
 
 
 def load_proposal(db, user, conversation_id, proposal_id):
-    own_conversation(db, user.id, conversation_id)
+    own_conversation(db, user.id, conversation_id, lock=True)
     row = db.scalar(select(Proposal).where(Proposal.id == proposal_id, Proposal.conversa_id == conversation_id,
                                          Proposal.usuario_id == user.id).with_for_update())
     if row is None:

@@ -62,7 +62,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0015"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -1282,6 +1282,16 @@ def test_chat_privado_mensagens_fontes_comparacao_e_privilegios(client, scenario
         assert other.get(file_url).status_code == 404
         assert other.get(xlsx).status_code == 404
         assert other.get(root + "/anexos/" + identifier).status_code == 404
+        assert other.delete(root).status_code == 404
+    second = client.post(base, json={"titulo": "Conversa mais recente"}).json()
+    assert client.put(root, json={"fixada": True}).status_code == 200
+    assert client.get(base).json()["itens"][0]["id"] == created.json()["id"]
+    assert client.delete(root).status_code == 204
+    assert client.delete(root).status_code == 204
+    assert client.get(base).json()["itens"][0]["id"] == second["id"]
+    assert client.get(root).status_code == 404
+    assert client.get(xlsx).status_code == 404
+    assert client.get(file_url).status_code == 404
     assert client.get(f"/api/bens/{asset['id']}").json()["numero_patrimonio"] == "000-IA-QA"
 
 
@@ -1331,5 +1341,9 @@ def test_ia_operacao_de_estoque_preserva_fluxo_e_idempotencia(client, scenario):
     overview = client.get("/api/estoque").json()
     assert not any(item["bem_id"] == asset for item in overview["bens"])
     assert [row["estado"] for row in overview["registros"] if row["id"] == record] == ["PENDENTE"]
+    assert client.delete(endpoint.removesuffix("/propostas")).status_code == 204
+    assert client.post(path, json={"confirmar": True}).status_code == 404
     with Session(engine) as db:
         assert db.scalar(text("SELECT count(*) FROM estoque_evento WHERE registro_id = :id"), {"id": record}) == 1
+        assert db.scalar(text("SELECT count(*) FROM ia_proposta WHERE estado = 'CONFIRMADA' "
+                              "AND conversa_id = :id"), {"id": conversation["id"]}) == 1

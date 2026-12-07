@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Archive, MessageSquare, Paperclip, Pin, Plus, Send, Sparkles, Square } from '@lucide/vue'
+import { Archive, MessageSquare, Paperclip, Pin, Plus, Send, Sparkles, Square, Trash2 } from '@lucide/vue'
 import ChartPanel from '../components/ChartPanel.vue'
 import IntelligenceProposals from '../components/IntelligenceProposals.vue'
 import { api, query } from '../services/api'
@@ -39,6 +39,9 @@ const more = ref(false)
 const page = ref(1)
 const title = ref('')
 const editing = ref(false)
+const deleting = ref(false)
+const changing = ref(false)
+const notice = ref('')
 const busy = ref(false)
 const problem = ref('')
 const waiting = ref('')
@@ -50,6 +53,7 @@ const charts = ref<number[]>([])
 const pendingKey = ref('')
 const pendingConversation = ref('')
 let conversationRequest = 0
+let listRequest = 0
 let controller: AbortController | undefined
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Fortaleza' })
 const grouped = computed(() => {
@@ -65,9 +69,11 @@ const root = (id: string) => '/analise/conversas/' + id
 const payload = (value: object, method = 'POST') => ({ method, body: JSON.stringify(value) })
 
 async function list(next = 1) {
+  const request = ++listRequest
   const result = await api<{ itens: Conversation[]; mais: boolean }>('/analise/conversas?' + query({
     q: search.value, arquivo: String(archived.value), pagina: next,
   }))
+  if (request !== listRequest) return
   conversations.value = next === 1 ? result.itens : [...conversations.value, ...result.itens]
   page.value = next
   more.value = result.mais
@@ -82,6 +88,7 @@ async function open(id: string, existing = false) {
     files.value = []
     chosen.value = []
     editing.value = false
+    deleting.value = false
     charts.value = []
   }
 }
@@ -100,13 +107,35 @@ async function run(task: () => Promise<void>) {
   try { await task() }
   catch (issue) { problem.value = (issue as Error).message }
 }
-function saveConversation(change: Partial<Conversation>) {
-  if (!active.value || busy.value) return
-  const id = active.value.id
+function saveConversation(change: Partial<Conversation>, id = active.value?.id) {
+  if (!id || busy.value || changing.value) return
   void run(async () => {
-    const saved = await api<Conversation>(root(id), payload(change, 'PUT'))
-    if (active.value?.id === id) { Object.assign(active.value, saved); editing.value = false }
-    await list()
+    changing.value = true
+    try {
+      const saved = await api<Conversation>(root(id), payload(change, 'PUT'))
+      if (active.value?.id === id) { Object.assign(active.value, saved); editing.value = false }
+      await list()
+    } finally { changing.value = false }
+  })
+}
+function deleteConversation() {
+  const id = active.value?.id
+  if (!id || busy.value || changing.value) return
+  void run(async () => {
+    changing.value = true
+    try {
+      await api(root(id), { method: 'DELETE' })
+      ++conversationRequest
+      active.value = undefined
+      conversations.value = conversations.value.filter(row => row.id !== id)
+      editing.value = deleting.value = false
+      files.value = []
+      chosen.value = []
+      charts.value = []
+      question.value = ''
+      notice.value = 'Conversa excluída.'
+      await list()
+    } finally { changing.value = false }
   })
 }
 function attach(incoming: FileList | null) {
@@ -164,7 +193,7 @@ async function readStream(response: Response, conversationId: string) {
 }
 async function send() {
   const message = question.value.trim()
-  if (busy.value || message.length < 3 || active.value?.arquivada) return
+  if (busy.value || changing.value || message.length < 3 || active.value?.arquivada) return
   busy.value = true
   problem.value = ''
   waiting.value = 'Preparando mensagem…'
@@ -248,9 +277,10 @@ onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/
 <template>
   <div class="page-heading"><div><h1>SIGA Inteligência</h1><p>Consulte o patrimônio, analise documentos e prepare tarefas.</p></div><Sparkles :size="24" aria-hidden="true" /></div>
   <p v-if="problem" class="error" role="alert">{{ problem }}</p>
+  <p v-if="notice" class="notice" role="status" data-signal="success">{{ notice }}</p>
   <div class="intelligence-layout">
     <aside class="panel stack" aria-label="Minhas conversas">
-      <button class="button primary" :disabled="busy" @click="run(startAndReset)"><Plus :size="16" aria-hidden="true" /> Nova conversa</button>
+      <button class="button primary" :disabled="busy || changing" @click="run(startAndReset)"><Plus :size="16" aria-hidden="true" /> Nova conversa</button>
       <form class="stack" @submit.prevent="run(() => list())">
         <label>Pesquisar conversas<input v-model.trim="search" maxlength="120" /></label>
         <label class="audit-checkbox"><input v-model="archived" type="checkbox" @change="run(() => list())" /> Arquivadas</label>
@@ -259,10 +289,15 @@ onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/
       <p v-if="!grouped.length" class="muted">Nenhuma conversa neste recorte.</p>
       <section v-for="[label, entries] in grouped" :key="label" class="chat-conversation-group">
         <h2>{{ label }}</h2>
-        <button v-for="entry in entries" :key="entry.id" class="button secondary chat-conversation"
-          type="button" :aria-current="active?.id === entry.id ? 'page' : undefined" :disabled="busy" @click="run(() => open(entry.id))">
-          <MessageSquare :size="15" aria-hidden="true" /><span>{{ entry.titulo }}</span>
-        </button>
+        <div v-for="entry in entries" :key="entry.id" class="chat-conversation-row">
+          <button class="button secondary chat-conversation" type="button"
+            :aria-current="active?.id === entry.id ? 'page' : undefined" :disabled="busy || changing" @click="run(() => open(entry.id))">
+            <MessageSquare :size="15" aria-hidden="true" /><span>{{ entry.titulo }}</span>
+          </button>
+          <button type="button" class="icon-button chat-pin" :aria-pressed="entry.fixada" :disabled="busy || changing"
+            :aria-label="'Fixar conversa ' + entry.titulo" :title="entry.fixada ? 'Desafixar' : 'Fixar no topo'"
+            @click="saveConversation({ fixada: !entry.fixada }, entry.id)"><Pin :size="16" aria-hidden="true" /></button>
+        </div>
       </section>
       <button v-if="more" class="button secondary" @click="run(() => list(page + 1))">Mais conversas</button>
     </aside>
@@ -273,8 +308,17 @@ onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/
           <h2>{{ active.titulo }}</h2>
           <div class="report-actions">
             <button type="button" class="button secondary" :disabled="busy" @click="editing = !editing">Renomear</button>
-            <button type="button" class="button secondary" :disabled="busy" @click="saveConversation({ fixada: !active.fixada })"><Pin :size="15" aria-hidden="true" /> {{ active.fixada ? 'Desafixar' : 'Fixar' }}</button>
-            <button type="button" class="button secondary" :disabled="busy" @click="saveConversation({ arquivada: !active.arquivada })"><Archive :size="15" aria-hidden="true" /> {{ active.arquivada ? 'Restaurar' : 'Arquivar' }}</button>
+            <button type="button" class="button secondary" :disabled="busy || changing" @click="saveConversation({ fixada: !active.fixada })"><Pin :size="15" aria-hidden="true" /> {{ active.fixada ? 'Desafixar' : 'Fixar' }}</button>
+            <button type="button" class="button secondary" :disabled="busy || changing" @click="saveConversation({ arquivada: !active.arquivada })"><Archive :size="15" aria-hidden="true" /> {{ active.arquivada ? 'Restaurar' : 'Arquivar' }}</button>
+            <button class="button secondary" type="button" :disabled="busy || changing" :aria-expanded="deleting"
+              @click="deleting = !deleting"><Trash2 :size="15" aria-hidden="true" /> Excluir conversa</button>
+          </div>
+        </div>
+        <div v-if="deleting" class="notice stack" data-signal="warning">
+          <p>Excluir esta conversa da sua lista? Suas mensagens e anexos deixarão de estar acessíveis.</p>
+          <div class="report-actions">
+            <button type="button" class="button danger" :disabled="changing" @click="deleteConversation">Confirmar exclusão</button>
+            <button type="button" class="button secondary" :disabled="changing" @click="deleting = false">Cancelar</button>
           </div>
         </div>
         <form v-if="editing" class="actions" @submit.prevent="saveConversation({ titulo: title })">
@@ -386,6 +430,8 @@ onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/
 .intelligence-layout { display: grid; grid-template-columns: minmax(185px, 245px) minmax(0, 1fr); gap: var(--space-gap); align-items: start; }
 .chat-heading, .chat-files li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .chat-conversation-group { display: grid; gap: 4px; }
+.chat-conversation-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: center; }
+.chat-pin[aria-pressed="true"] { color: var(--brand); background: var(--subtle); }
 .chat-conversation { justify-content: start; width: 100%; text-align: start; }
 .chat-conversation svg { flex: none; }
 .chat-conversation span, .chat-workspace { overflow-wrap: anywhere; min-width: 0; }

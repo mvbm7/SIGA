@@ -608,3 +608,40 @@ it('solicita o segundo fator antes de liberar a navegação', async () => {
     wrapper.unmount()
   }
 })
+
+it('fixa pelo alfinete e exclui a conversa somente após confirmar', async () => {
+  let pinned = false
+  let deleted = false
+  const conversation = () => ({ id: 'conversa-local', titulo: 'Consulta do estoque', fixada: pinned,
+    arquivada: false, atualizada_em: '2026-12-07T15:00:00Z', mensagens: [], anexos: [], anteriores: null })
+  fetchMock.mockImplementation((url: string, options?: RequestInit) => {
+    if (url.endsWith('/me')) return answer(user)
+    if (url.endsWith('/chat/estado')) return answer({ configurado: false, modelo: null, provedor: 'local', ferramentas: [] })
+    if (url.includes('/conversas?')) return answer({ itens: deleted ? [] : [conversation()], mais: false })
+    if (options?.method === 'PUT') { pinned = true; return answer(conversation()) }
+    if (options?.method === 'DELETE') { deleted = true; return Promise.resolve(new Response(null, { status: 204 })) }
+    return answer(conversation())
+  })
+  const { global } = await setup('/analise')
+  const wrapper = mount(Intelligence, { global })
+  try {
+    await flushPromises()
+    await wrapper.get('.chat-pin').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.chat-pin').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain('Fixadas')
+    await wrapper.get('.chat-conversation').trigger('click')
+    await flushPromises()
+    await wrapper.get('button[aria-expanded="false"]').trigger('click')
+    expect(deleted).toBe(false)
+    const confirmation = wrapper.findAll('button').find(button => button.text() === 'Confirmar exclusão')
+    expect(confirmation).toBeDefined()
+    await confirmation!.trigger('click')
+    await flushPromises()
+    expect(deleted).toBe(true)
+    expect(wrapper.text()).toContain('Conversa excluída.')
+    expect(wrapper.find('.chat-conversation').exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
+})
