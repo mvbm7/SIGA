@@ -294,10 +294,10 @@ watch(() => route.fullPath, () => {
 
 <style scoped>
 .sector-delete { inline-size: 44px; min-block-size: 44px; padding: 0; flex: 0 0 auto; }
-.sector-card-removable .sector-card-link { padding-inline-end: 34px; }
+.sector-card-removable .heading-actions { padding-inline-end: 34px; }
 .sector-delete-corner {
   position: absolute;
-  inset-block-start: 8px;
+  inset-block-end: 8px;
   inset-inline-end: 8px;
   z-index: 1;
   inline-size: 30px;
