@@ -1,7 +1,7 @@
 from alembic import context
 from siga.config import engine
 from siga.models import Base
-from siga import audit, conquests_models, duplicates, spreadsheets  # registra as tabelas dos módulos
+from siga import audit, conquests_models, duplicates, spreadsheets, stock_models  # registra as tabelas dos módulos
 
 if context.is_offline_mode():
     context.configure(url=engine.url, target_metadata=Base.metadata, literal_binds=True)

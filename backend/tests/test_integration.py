@@ -2,6 +2,7 @@ import os
 from datetime import timedelta
 from decimal import Decimal
 from secrets import token_urlsafe
+from uuid import uuid4
 
 import pytest
 from alembic import command
@@ -61,7 +62,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0012"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -950,3 +951,153 @@ def test_conquistas_institucional_exige_validacao_independente(client, scenario,
     assert client.put(url, json=review).status_code == 409
     assert login(client, "estagiario", passwords[1]).status_code == 200
     assert client.get("/api/conquistas/me").json()["xp"] == initial + 10
+
+
+@pytest.mark.parametrize(("profile", "password_index"), [("titular", 0), ("estagiario", 1)])
+def test_estoque_permissoes_e_operacoes(client, scenario, profile, password_index, monkeypatch):
+    from siga import conquests_config
+
+    passwords, template, *_ = scenario
+    stock = "/api/estoque"
+
+    def command(method, path, expected=200, **data):
+        response = client.request(method, stock + path, json={"chave": data.pop("chave", str(uuid4())), **data})
+        assert response.status_code == expected, response.text
+        return response.json()
+
+    assert client.get(stock).status_code == 401
+    assert client.get(stock + "/historico").status_code == 401
+    assert client.get(stock + "/relatorio.xlsx").status_code == 401
+    command("POST", "/depositos", 401, nome="Depósito anônimo")
+    assert login(client, profile, passwords[password_index]).status_code == 200
+
+    def stock_asset(suffix):
+        response = client.post("/api/bens", json={**template, "numero_patrimonio": f"EST-{profile}-{suffix}"})
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    first, second = stock_asset("01"), stock_asset("02")
+    monkeypatch.setattr(conquests_config, "demo", True)
+    monkeypatch.setenv("SIGA_CONQUISTAS_MODO", "demonstracao")
+    monkeypatch.setenv("SIGA_CONQUISTAS_INICIO", "2020-01-01")
+    with Session(engine) as db:
+        xp_before = db.scalar(text("SELECT count(*) FROM lancamento_xp"))
+    deposit_name = f"Depósito de {profile}"
+    key = str(uuid4())
+    deposit = command("POST", "/depositos", nome=deposit_name, chave=key)
+    assert command("POST", "/depositos", nome=deposit_name, chave=key) == deposit
+    command("POST", "/depositos", 409, nome="Outro depósito", chave=key)
+    command("POST", "/depositos", 409, nome=deposit_name.upper())
+    deposit_id = deposit["recurso_id"]
+    deposit_path = f"/depositos/{deposit_id}"
+    command("PUT", deposit_path, nome=deposit_name, localizacao="Local fictício", ativo=True)
+
+    group = command("POST", "/grupos", nome="Eletrônicos", deposito_id=deposit_id)
+    group_id = group["recurso_id"]
+    group_path = f"/grupos/{group_id}"
+    command("PUT", group_path, nome="Eletrônicos", deposito_id=deposit_id, minimo=2)
+
+    def register(kind, ids, expected=200):
+        result = command("POST", "/registros", expected, tipo=kind, grupo_id=group_id, bem_ids=ids)
+        return result.get("registro_id")
+
+    def transition(record, action, expected=200, **params):
+        return command("PUT", f"/registros/{record}/estado", expected, acao=action, **params)
+
+    register("ENTRADA", [first, first], 422)
+    entry = register("ENTRADA", [first, second])
+    assert client.get(stock).json()["bens"] == []
+    transition(entry, "CONFIRMAR")
+    transition(entry, "CONFIRMAR", 409)
+    duplicate = register("ENTRADA", [second])
+    transition(duplicate, "CONFIRMAR", 409)
+    transition(duplicate, "CANCELAR", justificativa="Vínculo já registrado.")
+
+    reservation = register("RESERVA", [first])
+    competing = register("RESERVA", [first])
+    pending_exit = register("SAIDA", [first, second])
+    transition(reservation, "APROVAR")
+    transition(competing, "APROVAR", 409)
+    transition(pending_exit, "CONFIRMAR", 409)
+    assert len(client.get(stock).json()["bens"]) == 2
+    transition(competing, "REJEITAR", justificativa="Bem com reserva aprovada.")
+    transition(reservation, "CANCELAR", 422)
+    transition(reservation, "CANCELAR", justificativa="Liberação rastreada.")
+    assert client.get(stock + "/relatorio.xlsx").content.startswith(b"PK")
+    assert any(item["tipo"] == "ESTOQUE" and item["destino"] == "/estoque"
+               for item in client.get("/api/notificacoes").json()["itens"])
+
+    conference = register("CONFERENCIA", [first])
+    transition(conference, "TRATAR", justificativa="Divergência conferida em campo.")
+    unavailable = command("PUT", f"/bens/{first}/disponibilidade", disponivel=False)
+    assert not unavailable["depois"]["disponivel"]
+    command("POST", f"/historico/{unavailable['id']}/compensar", justificativa="Disponibilidade corrigida.")
+    original_asset = client.get(f"/api/bens/{first}").json()
+    exit_event = transition(pending_exit, "CONFIRMAR")
+    assert client.get(f"/api/bens/{first}").json() == original_asset
+    assert client.get(stock).json()["bens"] == []
+    reverse_path = f"/historico/{exit_event['id']}/compensar"
+    reversal = command("POST", reverse_path, justificativa="Correção de uma saída confirmada.")
+    assert reversal["compensa_id"] == exit_event["id"]
+    assert reversal["autor_id"] == group["autor_id"]
+    assert len(client.get(stock).json()["bens"]) == 2
+    command("POST", reverse_path, 409, justificativa="Não se compensa duas vezes.")
+    transition(register("SAIDA", [first, second]), "CONFIRMAR")
+    command("PUT", group_path, nome="Eletrônicos", deposito_id=deposit_id, ativo=False)
+    command("PUT", deposit_path, nome=deposit_name, ativo=False)
+    history = client.get(stock + "/historico", params={"limite": 2}).json()
+    assert len(history["eventos"]) == 2
+    assert client.get(stock + "/historico", params={"antes_de": history["proximo"]}).json()["eventos"]
+    with Session(engine) as db:
+        assert db.scalar(text("SELECT count(*) FROM lancamento_xp")) == xp_before
+        with pytest.raises(DBAPIError, match="Histórico de estoque é imutável"):
+            db.execute(text("UPDATE estoque_evento SET justificativa = NULL WHERE id = :id"), {"id": exit_event["id"]})
+        db.rollback()
+
+    if profile == "estagiario":
+        assert client.get("/api/auditorias").status_code == 403
+        assert client.get("/api/conquistas/revisoes").status_code == 403
+        assert client.post("/api/usuarios", json={"nome": "Conta de teste", "email": "conta@siga.example",
+                           "perfil": "TITULAR", "senha": "senha de teste"}).status_code == 403
+
+
+def test_estoque_aprovacoes_simultaneas(client, scenario):
+    from concurrent.futures import ThreadPoolExecutor
+
+    passwords, template, *_ = scenario
+    assert login(client, "titular", passwords[0]).status_code == 200
+    titular_cookie = client.cookies.get("siga_session")
+    asset = client.post("/api/bens", json={**template, "numero_patrimonio": "EST-CONCORRENCIA"}).json()["id"]
+
+    def post(path, **data):
+        result = client.post("/api/estoque" + path, json={"chave": str(uuid4()), **data})
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    deposit = post("/depositos", nome="Depósito para reserva simultânea")["recurso_id"]
+    group = post("/grupos", nome="Grupo concorrente", deposito_id=deposit)["recurso_id"]
+    entry = post("/registros", tipo="ENTRADA", grupo_id=group, bem_ids=[asset])["registro_id"]
+    assert client.put(f"/api/estoque/registros/{entry}/estado",
+                      json={"acao": "CONFIRMAR", "chave": str(uuid4())}).status_code == 200
+    first = post("/registros", tipo="RESERVA", grupo_id=group, bem_ids=[asset])["registro_id"]
+    with TestClient(app, headers={"Origin": origin}) as intern:
+        assert login(intern, "estagiario", passwords[1]).status_code == 200
+        intern_cookie = intern.cookies.get("siga_session")
+        result = intern.post("/api/estoque/registros", json={
+            "chave": str(uuid4()), "tipo": "RESERVA", "grupo_id": group, "bem_ids": [asset],
+        })
+        assert result.status_code == 200, result.text
+        second = result.json()["registro_id"]
+
+    def approve(data):
+        identifier, cookie = data
+        with TestClient(app, headers={"Origin": origin}, cookies={"siga_session": cookie}) as browser:
+            return browser.put(f"/api/estoque/registros/{identifier}/estado",
+                               json={"acao": "APROVAR", "chave": str(uuid4())}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(approve, [(first, titular_cookie), (second, intern_cookie)])) == [200, 409]
+    with Session(engine) as db:
+        reservations = db.execute(text("SELECT registro_id FROM estoque_reserva_aprovada WHERE bem_id = :id"),
+                                  {"id": asset}).scalars().all()
+        assert len(reservations) == 1 and reservations[0] in (first, second)

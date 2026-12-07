@@ -3,7 +3,7 @@ import os
 from contextlib import suppress
 from decimal import Decimal
 from pathlib import Path
-from secrets import token_urlsafe
+from secrets import token_hex, token_urlsafe
 from subprocess import DEVNULL, Popen
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
@@ -121,6 +121,12 @@ def run_flow(client, passwords, sector_id, baseline):
             body_mentions("Bens cadastrados recentemente")
             assert script("return document.documentElement.dataset.theme") == "dark"
             click("[aria-label='Ativar tema claro']")
+            click("a[href='/estoque']")
+            body_mentions("Estoque patrimonial")
+            fill("#stock-deposit-name", "Depósito do estagiário")
+            button("Salvar depósito")
+            body_mentions("Depósito do estagiário")
+            assert script("return !document.querySelector('nav a[href=\"/auditoria\"]')")
             click("a[href='/patrimonios']")
             find(".sector-card")
             script("document.querySelector('.sector-card').scrollIntoView({block: 'center'})")
@@ -133,7 +139,7 @@ def run_flow(client, passwords, sector_id, baseline):
             wait_for(lambda: "/patrimonios/setor/" in call("GET", "/url"))
             click("a[href='/patrimonios']")
             click(f"a[href='/patrimonios/novo?setor={sector_id}']")
-            number = "0000" + token_urlsafe(6)
+            number = "0000" + token_hex(6)
             fill("form input[maxlength='80']", number)
             fill("form input[maxlength='160']", "Patrimônio do teste de navegador")
             assert script("return [...document.querySelectorAll('form select')].some(el => el.value === arguments[0])",
@@ -220,6 +226,11 @@ def run_flow(client, passwords, sector_id, baseline):
             fill("input[type=password]", passwords[0])
             click("form button.primary")
             body_mentions("Bens cadastrados recentemente")
+            click("a[href='/estoque']")
+            body_mentions("Depósito do estagiário")
+            fill("#stock-deposit-name", "Depósito do titular")
+            button("Salvar depósito")
+            body_mentions("Depósito do titular")
             click("a[href='/patrimonios']")
             button("Prédios e salas")
             fill("form[aria-label='Cadastrar prédio'] input", "Prédio do navegador")

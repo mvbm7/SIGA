@@ -29,6 +29,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/patrimonios/novo', name: 'create', component: AssetPage },
       { path: '/patrimonios/:id(\\d+)', name: 'detail', component: AssetPage },
       { path: '/patrimonios/:id(\\d+)/editar', name: 'edit', component: AssetPage },
+      { path: '/estoque', name: 'stock', component: () => import('./pages/Stock.vue') },
       { path: '/relatorios', name: 'reports', component: Dashboard },
       { path: '/usuarios/novo', name: 'user-registration', component: UserRegistration },
       { path: '/analise', name: 'intelligence', component: Intelligence },

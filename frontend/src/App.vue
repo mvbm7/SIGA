@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, UserPlus, X } from '@lucide/vue'
+import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, UserPlus, Warehouse, X } from '@lucide/vue'
 import Brand from './components/Brand.vue'
 import GlobalSearch from './components/GlobalSearch.vue'
 import Inbox from './components/Inbox.vue'
@@ -90,6 +90,7 @@ async function logout() {
         <RouterLink to="/planilhas" active-class="active" title="Planilhas" @click="closeMenu(true)"><FileSpreadsheet :size="19" /><span>Planilhas</span></RouterLink>
         <RouterLink to="/historico" active-class="active" title="Histórico cadastral" @click="closeMenu(true)"><History :size="19" /><span>Histórico cadastral</span></RouterLink>
         <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/auditoria" active-class="active" title="Auditoria patrimonial" @click="closeMenu(true)"><ClipboardCheck :size="19" /><span>Auditoria patrimonial</span></RouterLink>
+        <RouterLink to="/estoque" active-class="active" title="Estoque patrimonial" @click="closeMenu(true)"><Warehouse :size="19" /><span>Estoque patrimonial</span></RouterLink>
         <RouterLink to="/relatorios" active-class="active" title="Relatórios e indicadores" @click="closeMenu(true)"><ChartNoAxesCombined :size="19" /><span>Relatórios e indicadores</span></RouterLink>
         <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/usuarios/novo" active-class="active" title="Cadastro de usuários" @click="closeMenu(true)"><UserPlus :size="19" /><span>Cadastro de usuários</span></RouterLink>
         <RouterLink to="/analise" active-class="active" title="Análise inteligente" @click="closeMenu(true)"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
