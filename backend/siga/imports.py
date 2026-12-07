@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .assets import save_asset
 from .auth import CurrentUser, DB, require_origin
+from .duplicates import check, compare, reconcile, serial
 from .inbox import notify
 from .models import Asset, Building, Category, ImportBatch, Sector
 from .schemas import AssetInput
@@ -151,26 +152,49 @@ def process_upload(db, user, data, formato, categoria_id, predio_id, setor_id, c
     if colunas:
         return parse(data, formato, defaults, columns_only=True)
     assets, errors = parse(data, formato, defaults, mapping=mapeamento)
-    existing = set(db.scalars(select(Asset.numero_patrimonio).where(
-        Asset.numero_patrimonio.in_([asset.numero_patrimonio for _, asset in assets]))))
+    existing = dict(db.execute(select(Asset.numero_patrimonio, Asset.id).where(
+        Asset.numero_patrimonio.in_([asset.numero_patrimonio for _, asset in assets]),
+    )).all())
     preview = []
     for line, asset in assets:
         if asset.numero_patrimonio in existing:
-            errors.append({"linha": line, "mensagem": "Número patrimonial já cadastrado."})
+            errors.append({"linha": line, "mensagem": "Número patrimonial já cadastrado.",
+                           "id": existing[asset.numero_patrimonio]})
         else:
             preview.append({"linha": line, "numero": asset.numero_patrimonio, "nome": asset.nome,
                             "campos_vazios": sum(value is None for value in asset.model_dump().values())})
+    warnings = []
+    if not confirmar:
+        known = {}
+        for line, item in assets:
+            if item.numero_patrimonio in existing:
+                continue
+            result = check(db, item, check_identity=False)
+            for match in result["suspeitas"]:
+                warnings.append({"linha": line, "numero": match["numero_patrimonio"],
+                                 "id": match["id"], "motivo": match["motivos"][0]})
+            key = serial(item.numero_serie)
+            if key and key in known and compare(item, known[key][1]):
+                warnings.append({"linha": line, "numero": known[key][1].numero_patrimonio,
+                                 "motivo": f"Série repetida na linha {known[key][0]} do arquivo."})
+            if key:
+                known.setdefault(key, (line, item))
     if confirmar:
         if errors:
             raise HTTPException(409, "Corrija os erros da planilha e gere uma nova prévia.")
         batch = ImportBatch(autor_id=user.id, quantidade=len(assets))
         db.add(batch)
         db.flush()
+        alerts = 0
         for item, (_, asset) in zip(preview, assets, strict=True):
             saved = save_asset(db, user, asset, commit=False, batch_id=batch.id)
             item["id"] = saved.id
+            alerts += reconcile(db, saved, user.id, batch_id=batch.id)
         notify(db, user.id, "IMPORTACAO", f"importacao:{batch.id}", "Importação concluída",
                f"Bens importados: {batch.quantidade}.", batch.id)
+        if alerts:
+            notify(db, user.id, "DUPLICIDADE_LOTE", f"duplicidade-lote:{batch.id}",
+                   "Suspeitas na importação", f"{alerts} suspeitas relevantes identificadas no lote.", batch.id)
         db.commit()
-    return {"itens": preview, "erros": sorted(errors, key=lambda error: error["linha"]),
+    return {"itens": preview, "avisos_duplicidade": warnings, "erros": sorted(errors, key=lambda error: error["linha"]),
             "importados": len(assets) if confirmar else 0}

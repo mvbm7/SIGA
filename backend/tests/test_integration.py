@@ -61,7 +61,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0009"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0010"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -679,3 +679,130 @@ def test_notificacoes_leitura_e_pendencia_independentes(client, scenario):
     assert client.post(detail + "/encerrar", json={}).json()["status"] == "CONCLUIDA"
     assert not any(item["id"] == sid for item in client.get(url + "/pendencias").json()["itens"])
     assert client.get(url + "/nao-lidas").json()["total"] == 2
+
+
+def test_duplicidades_revisao_notificacao_e_correcao(client, scenario):
+    passwords, _, _, _ = scenario
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    endpoint = "/api/duplicidades"
+    data = {"nome": "Equipamento de bancada", "fabricante": "Fábrica fictícia", "modelo": "X7",
+            "numero_serie": "SX-0435"}
+    one = client.post("/api/bens", json={**data, "numero_patrimonio": "00005121"}).json()
+    draft = {**data, "numero_patrimonio": "00005122", "numero_serie": "sx 0435"}
+    check = client.post(endpoint + "/verificar", json={"dados": draft}).json()
+    assert check["suspeitas"][0]["id"] == one["id"]
+    assert check["suspeitas"][0]["confianca"] == "ALTA"
+    conflict = client.post("/api/bens", json={**data, "numero_patrimonio": "00005121"})
+    assert conflict.status_code == 409
+    assert conflict.json()["detail"]["registro_id"] == one["id"]
+    assert client.post(endpoint + "/verificar", json={"dados": {**data, "numero_patrimonio": "00005121"},
+                       "bem_id": one["id"]}).json() == {"conflito": None, "suspeitas": []}
+    two = client.post("/api/bens", json=draft).json()
+    listing = client.get(endpoint, params={"q": "00005121", "status": "ATIVAS", "confianca": "ALTA",
+                                           "criterio": "SERIE_IGUAL"}).json()
+    pair = listing["itens"][0]
+    assert listing["total"] == 1
+    assert client.get(endpoint, params={"q": "00005121", "pagina": 2}).json()["itens"] == []
+    notice = client.get("/api/notificacoes").json()["itens"][0]
+    assert notice["tipo"] == "DUPLICIDADE"
+    assert client.put(f"/api/notificacoes/{notice['id']}", json={"lida": True}).status_code == 204
+    assert any(item["id"] == pair["id"] and item["tipo"] == "DUPLICIDADE"
+               for item in client.get("/api/notificacoes/pendencias").json()["itens"])
+    review = endpoint + f"/{pair['id']}"
+    decision = {"decisao": "CONFIRMADA", "justificativa": "Conferência da etiqueta física."}
+    assert client.put(review, json=decision).status_code == 403
+    assert login(client, "titular", passwords[0]).status_code == 200
+    assert client.put(review, json=decision).json()["status"] == "CONFIRMADA"
+    assert client.put(review, json={**decision, "decisao": "CORRIGIDA"}).status_code == 422
+    metrics = client.get(endpoint + "/indicadores").json()
+    assert metrics["confirmadas"] >= 1 and metrics["pendentes"] >= 1 and metrics["bens"] >= 2
+    response = client.put(f"/api/bens/{two['id']}", json={**draft, "numero_serie": "TOTALMENTE-DISTINTO", "versao": 1})
+    assert response.status_code == 200, response.text
+    detail = client.get(review).json()
+    assert detail["status"] == "CORRIGIDA"
+    assert [event["acao"] for event in detail["revisoes"]] == ["CORRIGIDA", "CONFIRMADA"]
+    assert detail["revisoes"][0]["evidencia"]["versao"] == 2
+    assert client.get("/api/historico", params={"bem_id": two["id"]}).json()["total"] == 2
+    assert not any(item["id"] == pair["id"] and item["tipo"] == "DUPLICIDADE"
+                   for item in client.get("/api/notificacoes/pendencias").json()["itens"])
+
+
+def test_duplicidades_verificacao_da_base_e_semelhanca(client, scenario):
+    from siga.duplicates import reconcile
+    from siga.models import Asset
+
+    passwords, _, _, _ = scenario
+    assert login(client, "titular", passwords[0]).status_code == 200
+    fields = {"nome": "Equipamento de QA", "fabricante": "Fornecedor QA", "modelo": "ABC"}
+    original = client.post("/api/bens", json={**fields, "numero_patrimonio": "00005201", "numero_serie": "QP-98765"}).json()
+    for serial_value, expected in (("QP-98766", True), ("sem série", False), ("OUTRO-456", False)):
+        response = client.post("/api/duplicidades/verificar", json={"dados": {
+            **fields, "numero_patrimonio": "00005202", "numero_serie": serial_value,
+        }})
+        assert bool(response.json()["suspeitas"]) is expected
+    second = client.post("/api/bens", json={**fields, "numero_patrimonio": "00005202", "numero_serie": "QP-98765"}).json()
+    listing = client.get("/api/duplicidades", params={"q": "00005201"}).json()
+    pair = listing["itens"][0]
+    assert pair["status"] == "PENDENTE"
+    url = f"/api/duplicidades/{pair['id']}"
+    assert client.put(url, json={"decisao": "DISTINTOS", "justificativa": "Bens conferidos e identificados separadamente."}).status_code == 200
+    before = client.get("/api/notificacoes/nao-lidas").json()["total"]
+    with Session(engine) as db:
+        for item_id in (original["id"], second["id"]):
+            reconcile(db, db.get(Asset, item_id))
+        db.commit()
+    assert client.get("/api/duplicidades", params={"q": "00005201"}).json()["total"] == 1
+    assert client.get(url).json()["status"] == "DISTINTOS"
+    assert client.get("/api/notificacoes/nao-lidas").json()["total"] == before
+
+
+def test_numero_patrimonial_duplicado_em_cadastro_simultaneo(client, scenario):
+    from concurrent.futures import ThreadPoolExecutor
+
+    passwords, _, _, _ = scenario
+    assert login(client, "titular", passwords[0]).status_code == 200
+    cookie = client.cookies.get("siga_session")
+    payload = {"nome": "Cadastro concorrente", "numero_patrimonio": "000-RACE"}
+    def create(_):
+        with TestClient(app, headers={"Origin": origin}, cookies={"siga_session": cookie}) as browser:
+            return browser.post("/api/bens", json=payload).status_code
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(create, range(2))) == [201, 409]
+    assert client.get("/api/bens", params={"q": "000-RACE"}).json()["total"] == 1
+
+
+def test_importacao_agrupa_suspeitas_e_vincula_lote(client, scenario):
+    passwords, payload, *_ = scenario
+    assert login(client, "titular", passwords[0]).status_code == 200
+    building = client.post("/api/predios", json={"nome": "Prédio do lote com suspeitas"}).json()["id"]
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    params = {"formato": "csv", "categoria_id": payload["categoria_id"], "predio_id": building,
+              "setor_id": payload["setor_id"]}
+    csv = (b"numero_patrimonio;nome;numero_serie\n"
+           b"DUP-LOTE-1;Equipamento QA A;SERIE-QA-34567\n"
+           b"DUP-LOTE-2;Equipamento QA B;SERIE-QA-34567\n")
+    preview = client.post("/api/importacoes/bens", params=params, content=csv).json()
+    assert not preview["erros"]
+    assert preview["avisos_duplicidade"][0]["linha"] == 3
+    assert client.post("/api/importacoes/bens", params={**params, "confirmar": True}, content=csv).json()["importados"] == 2
+    notifications = client.get("/api/notificacoes").json()["itens"]
+    grouped = [item for item in notifications if item["tipo"] == "DUPLICIDADE_LOTE"]
+    assert len(grouped) == 1
+    batch = grouped[0]["destino"].split("lote=")[1]
+    assert client.get("/api/duplicidades", params={"lote": batch}).json()["total"] == 1
+
+
+def test_similaridade_cadastral_exige_evidencia_alem_do_modelo(client, scenario):
+    passwords, payload, *_ = scenario
+    assert login(client, "titular", passwords[0]).status_code == 200
+    building = client.post("/api/predios", json={"nome": "Prédio da evidência cadastral"}).json()["id"]
+    common = {**payload, "nome": "Equipamento de bancada com sensor", "fabricante": "Fabricante QA",
+              "modelo": "T-400", "data_aquisicao": "2026-01-12", "predio_id": building,
+              "descricao": "Unidade com sensor óptico e suporte de alumínio reforçado"}
+    assert client.post("/api/bens", json={**common, "numero_patrimonio": "DADOS-001"}).status_code == 201
+    path = "/api/duplicidades/verificar"
+    extra = {**common, "numero_patrimonio": "DADOS-002",
+             "descricao": "Unidade com sensor optico e suporte de aluminio reforcado"}
+    result = client.post(path, json={"dados": extra}).json()
+    assert result["suspeitas"][0]["confianca"] == "BAIXA"
+    assert client.post(path, json={"dados": {**extra, "descricao": None}}).json()["suspeitas"] == []

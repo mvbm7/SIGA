@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public fields: string[] = []) {
+  constructor(public status: number, message: string, public fields: string[] = [], public recordId?: number) {
     super(message)
   }
 }
@@ -21,7 +21,8 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
       window.dispatchEvent(new Event('siga:expired'))
     }
     throw new ApiError(response.status, typeof data.detail === 'string'
-      ? data.detail : 'Não foi possível concluir a operação.', data.campos ?? [])
+      ? data.detail : data.detail?.mensagem ?? 'Não foi possível concluir a operação.', data.campos ?? [],
+      data.detail?.registro_id ?? undefined)
   }
   return response.status === 204 ? undefined as T : response.json()
 }

@@ -333,3 +333,10 @@ tbody tr:focus-within { background: var(--subtle); }
   .global-search-trigger span, .global-search-trigger kbd { display: none; }
   .topbar .account { gap: 4px; }
 }
+
+.duplicate-monitor { margin-bottom: var(--section-gap); }
+.duplicate-monitor .cards { margin-bottom: 0; }
+.duplicate-monitor .metric h3 { color: var(--muted); font-weight: 600; }
+.duplicate-warning { background: #fff7ed; color: #92400e; border-left: 3px solid #d97706; border-radius: var(--small-radius); padding: 12px; }
+:root[data-theme="dark"] .duplicate-warning { background: #3a2719; color: #fde68a; }
+.duplicate-difference { font-weight: 650; }

@@ -286,6 +286,30 @@ def run_flow(client, passwords, sector_id, baseline):
             body_mentions("Resultado aprovado em")
             button("Reabrir sessão")
             body_mentions("Auditoria de navegador · Aberta")
+            created = call("POST", "/execute/async", {"args": [], "script": """
+                const done = arguments[0];
+                async function seed() {
+                  for (const n of [1, 2]) {
+                    const response = await fetch('/api/bens', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                      body: JSON.stringify({numero_patrimonio: 'DUP-NAVEGADOR-' + n,
+                        nome: 'Equipamento do navegador ' + n, numero_serie: 'QAZ-TESTE-7654'})});
+                    if (response.status !== 201) return false;
+                  }
+                  return true;
+                }
+                seed().then(done, () => done(false));
+            """})
+            assert created
+            call("POST", "/url", {"url": origin + "/"})
+            body_mentions("Monitoramento de duplicidades")
+            click("a[href='/patrimonios/duplicidades']")
+            body_mentions("DUP-NAVEGADOR-1")
+            click(".overview-list a[href*='suspeita=']")
+            body_mentions("Número de série idêntico")
+            assert script("return document.querySelectorAll('table tbody tr').length > 5")
+            accessibility("comparação de duplicidades no tema claro")
+            click("[aria-label='Ativar tema escuro']")
+            accessibility("comparação de duplicidades no tema escuro")
         finally:
             with suppress(httpx.TimeoutException):
                 client.delete(prefix, timeout=3).raise_for_status()

@@ -4,6 +4,7 @@ import { ArrowLeft, Pencil, Save } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, ApiError } from '../services/api'
 import { money } from '../services/format'
+import DuplicateWarnings from '../components/DuplicateWarnings.vue'
 import AssetImport from '../components/AssetImport.vue'
 import ReferenceForm from '../components/ReferenceForm.vue'
 import { useSession } from '../stores/session'
@@ -41,6 +42,7 @@ const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
 const invalid = ref<string[]>([])
+const conflictingId = ref<number>()
 const canWrite = computed(() => Boolean(references.value && (create.value || record.value)))
 function choices(key: typeof referenceFields[number]) {
   const options = references.value?.[key] ?? []
@@ -60,6 +62,7 @@ async function load() {
   loading.value = true
   error.value = ''
   invalid.value = []
+  conflictingId.value = undefined
   record.value = null
   try {
     const [refs, asset] = await Promise.all([
@@ -92,6 +95,7 @@ function display(key: keyof AssetInput) {
 async function submit() {
   error.value = ''
   invalid.value = []
+  conflictingId.value = undefined
   if (!form.value.nome.trim() || !form.value.numero_patrimonio.trim()) {
     error.value = 'Informe o nome e o número patrimonial.'
     return
@@ -115,7 +119,10 @@ async function submit() {
     await router.push({ name: 'detail', params: { id: result.id }, query: { salvo: create.value ? 'novo' : 'edicao' } })
   } catch (issue) {
     error.value = (issue as Error).message
-    if (issue instanceof ApiError) invalid.value = issue.fields
+    if (issue instanceof ApiError) {
+      invalid.value = issue.fields
+      conflictingId.value = issue.recordId
+    }
   } finally { saving.value = false }
 }
 </script>
@@ -133,6 +140,7 @@ async function submit() {
   </nav>
   <p v-if="route.query.salvo" class="notice" role="status">{{ route.query.salvo === 'novo' ? 'Patrimônio cadastrado.' : 'Alterações salvas.' }}</p>
   <p v-if="error" class="error" role="alert">{{ error }}<span v-if="invalid.length"> {{ invalid.map(key => fields[key as keyof AssetInput] ?? key).join(', ') }}.</span></p>
+  <RouterLink v-if="conflictingId" class="back-link" :to="{ name: 'detail', params: { id: conflictingId } }">Ver patrimônio já cadastrado</RouterLink>
   <ReferenceForm kind="categoria" v-if="route.name === 'edit' && record && record.categoria_id === null && !loading && session.user?.perfil === 'TITULAR'" @created="addCategory" />
   <p v-if="loading" class="panel empty" role="status">Carregando ficha…</p>
   <dl v-else-if="view && record" class="panel form-grid detail-grid"><div v-for="key in fieldKeys" :key="key"><dt>{{ fields[key] }}</dt><dd>{{ display(key) }}</dd></div><RouterLink class="back-link" :to="{ name: 'history', query: { bem: record.id } }">Ver histórico desta ficha</RouterLink></dl>
@@ -151,6 +159,7 @@ async function submit() {
       <label>Data de aquisição<input v-model="form.data_aquisicao" type="date"></label>
       <label>Valor de aquisição (R$)<input v-model="form.valor_aquisicao" inputmode="decimal" placeholder="0,00" :aria-invalid="invalid.includes('valor_aquisicao')"></label>
     </div>
+    <DuplicateWarnings :data="form" :asset-id="record?.id" />
     <div class="actions"><RouterLink class="button secondary" :to="record ? '/patrimonios/' + record.id : '/patrimonios'">Cancelar</RouterLink><button class="button primary" :disabled="saving"><Save :size="17" /> {{ saving ? 'Salvando…' : 'Salvar patrimônio' }}</button></div>
   </form>
   <p v-else-if="!view && !error && !spreadsheetMode" class="panel empty">Escrita indisponível para este setor.</p>

@@ -6,6 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from .auth import CurrentUser, DB, require_origin
+from .duplicates import FIELDS as DUPLICATE_FIELDS, reconcile
 from .models import Asset, Building, Category, History, Room, Sector
 from .schemas import AssetEdit, AssetInput, AssetRead, DatabaseText, ReferenceID, ShortText
 
@@ -191,11 +192,15 @@ def save_asset(db, user, body, asset=None, *, commit=True, batch_id=None, event_
                        operacao="EDICAO" if before is not None else "INCLUSAO",
                        campos=changed, antes=before, depois=after))
         if commit:
+            if before is None or set(changed).intersection(DUPLICATE_FIELDS):
+                reconcile(db, asset, user.id, may_resolve=before is not None)
             db.commit()
     except IntegrityError as exc:
         db.rollback()
         if getattr(exc.orig, "sqlstate", "") == "23505":
-            raise HTTPException(409, "Número patrimonial já cadastrado.") from None
+            existing = db.scalar(select(Asset.id).where(Asset.numero_patrimonio == payload["numero_patrimonio"]))
+            raise HTTPException(409, {"mensagem": "Número patrimonial já cadastrado.",
+                                      "registro_id": existing}) from None
         raise HTTPException(422, "A ficha não atende às restrições de integridade.") from None
     return asset
 

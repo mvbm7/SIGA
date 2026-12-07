@@ -19,6 +19,7 @@ LIMIT = 6
 CANDIDATES = 300
 PAGES = (
     ("Visão geral", "/", "painel início", False), ("Patrimônios", "/patrimonios", "bens ativos", False),
+    ("Revisão de duplicidades", "/patrimonios/duplicidades", "suspeitas bens repetidos", False),
     ("Cadastro de bens", "/patrimonios/novo", "importar patrimônio", False),
     ("Planilhas", "/planilhas", "arquivos excel processos", False),
     ("Histórico cadastral", "/historico", "alterações logs", False),

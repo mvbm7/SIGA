@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import select, update, func
+from sqlalchemy import select, update, func, literal, union_all
 from sqlalchemy.dialects.postgresql import insert
 
 from .auth import CurrentUser, DB, now, require_origin
@@ -27,6 +27,16 @@ def authorized(user):
     return rules
 
 
+def target(kind, related_id):
+    if kind == "AUDITORIA":
+        return f"/auditoria?sessao={related_id}"
+    if kind == "DUPLICIDADE":
+        return f"/patrimonios/duplicidades?suspeita={related_id}"
+    if kind == "DUPLICIDADE_LOTE":
+        return f"/patrimonios/duplicidades?lote={related_id}"
+    return f"/historico?lote={related_id}"
+
+
 @router.get("")
 def list_notifications(db: DB, user: CurrentUser, pagina: int = Query(1, ge=1, le=100000),
                        nao_lidas: bool = False):
@@ -38,8 +48,7 @@ def list_notifications(db: DB, user: CurrentUser, pagina: int = Query(1, ge=1, l
                       .offset((pagina - 1) * 15).limit(15))
     return {"itens": [{"id": row.id, "tipo": row.tipo, "titulo": row.titulo, "mensagem": row.mensagem,
                        "criada_em": row.criada_em, "lida": row.lida_em is not None,
-                       "destino": f"/auditoria?sessao={row.referencia_id}" if row.tipo == "AUDITORIA"
-                       else f"/historico?lote={row.referencia_id}"}
+                       "destino": target(row.tipo, row.referencia_id)}
                       for row in rows],
             "total": db.scalar(select(func.count()).select_from(Notification).where(*rules))}
 
@@ -68,14 +77,27 @@ def mark(notification_id: int, body: Reading, db: DB, user: CurrentUser):
 @router.get("/pendencias")
 def pending(db: DB, user: CurrentUser, pagina: int = Query(1, ge=1, le=100000)):
     from .audit import AuditSession
+    from .duplicates import ACTIVE, Suspect
 
-    if user.perfil != "TITULAR":
-        return {"itens": [], "total": 0}
-    rules = (AuditSession.titular_id == user.id, AuditSession.status.in_(("ABERTA", "INCOMPLETO")))
-    rows = db.scalars(select(AuditSession).where(*rules).order_by(AuditSession.id.desc())
-                      .offset((pagina - 1) * 15).limit(15))
-    return {"itens": [{"id": row.id, "tipo": "AUDITORIA", "titulo": row.titulo,
-                       "mensagem": "Aguardando conclusão" if row.status == "ABERTA" else "Sessão encerrada com itens incompletos",
-                       "criada_em": row.encerrada_em or row.aberta_em, "destino": f"/auditoria?sessao={row.id}"}
-                      for row in rows],
-            "total": db.scalar(select(func.count()).select_from(AuditSession).where(*rules))}
+    duplicates = select(
+        Suspect.id.label("id"), literal("DUPLICIDADE").label("tipo"),
+        literal("Possível duplicidade").label("titulo"), Suspect.criterio.label("mensagem"),
+        Suspect.identificada_em.label("criada_em"),
+    ).where(Suspect.status.in_(ACTIVE))
+    query = duplicates
+    if user.perfil == "TITULAR":
+        audits = select(AuditSession.id, literal("AUDITORIA"), AuditSession.titulo,
+                        func.concat("Sessão ", func.lower(AuditSession.status)),
+                        func.coalesce(AuditSession.encerrada_em, AuditSession.aberta_em)).where(
+            AuditSession.titular_id == user.id, AuditSession.status.in_(("ABERTA", "INCOMPLETO")),
+        )
+        query = union_all(duplicates, audits)
+    entries = query.subquery()
+    rows = db.execute(select(entries).order_by(entries.c.criada_em.desc(), entries.c.tipo, entries.c.id.desc())
+                      .offset((pagina - 1) * 15).limit(15)).mappings()
+    labels = {"SERIE_IGUAL": "Número de série idêntico", "SERIE_PROXIMA": "Número de série semelhante",
+              "DADOS_COINCIDENTES": "Dados cadastrais coincidentes", "Sessão incompleto": "Sessão encerrada com itens incompletos",
+              "Sessão aberta": "Aguardando conclusão"}
+    return {"itens": [{**row, "mensagem": labels.get(row["mensagem"], row["mensagem"]),
+                       "destino": target(row["tipo"], row["id"])} for row in rows],
+            "total": db.scalar(select(func.count()).select_from(entries))}

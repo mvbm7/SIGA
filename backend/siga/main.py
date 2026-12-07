@@ -5,14 +5,14 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from . import assets, audit, auth, dashboard, history, imports, inbox, intelligence, reports, search, spreadsheets, users
+from . import assets, audit, auth, dashboard, duplicates, history, imports, inbox, intelligence, reports, search, spreadsheets, users
 from .auth import DB
 from .config import origin
 
 app = FastAPI(title="SIGA", version="0.1.0", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(CORSMiddleware, allow_origins=[origin], allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT"], allow_headers=["Content-Type"])
-for module in (auth, assets, dashboard, history, audit, imports, inbox, intelligence, reports, search, spreadsheets, users):
+for module in (auth, assets, dashboard, history, duplicates, audit, imports, inbox, intelligence, reports, search, spreadsheets, users):
     app.include_router(module.router, prefix="/api")
 
 

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { Archive, ArrowRight, ChartNoAxesCombined, FileSpreadsheet, History, Sparkles } from '@lucide/vue'
 import { api } from '../services/api'
+import DuplicateMonitor from '../components/DuplicateMonitor.vue'
 import PatrimonySummary from '../components/PatrimonySummary.vue'
 import type { Asset, Dashboard } from '../types'
 
@@ -49,6 +50,7 @@ onMounted(() => {
     <button class="button secondary" type="button" @click="loadSummary">Recarregar resumo</button>
   </div>
   <p v-else class="panel empty mb-5" role="status">Carregando resumo patrimonial…</p>
+  <DuplicateMonitor />
   <div class="overview-layout">
     <section class="panel stack" aria-labelledby="recent-title">
       <h2 id="recent-title">Bens cadastrados recentemente</h2>

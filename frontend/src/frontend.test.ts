@@ -104,6 +104,7 @@ describe('Interface SIGA', () => {
   it('mostra bens recentes e atalhos na visão geral', async () => {
     fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
       : url.endsWith('/dashboard') ? answer({ ...data, total: 1, valor_aquisicao: '125.50', categorias: 2, setores: 3 })
+      : url.endsWith('/duplicidades/indicadores') ? answer({ pendentes: 1, alta: 1, revisadas: 0, corrigidas: 0, confirmadas: 0, bens: 2, periodo_dias: 90, criterios: [], identificacoes: {}, correcoes: {} })
       : answer({
       total: 1, itens: [{ id: 31, nome: 'Computador', numero_patrimonio: '00005', criado_em: '2026-12-06T12:00:00Z' }],
     }))
@@ -114,7 +115,8 @@ describe('Interface SIGA', () => {
     expect(wrapper.get('a[href="/patrimonios/31"]').text()).toContain('Computador')
     expect(wrapper.get('a[href="/planilhas"]').text()).toContain('Planilhas')
     expect(wrapper.get('a[href="/analise"]').text()).toContain('Análise inteligente')
-    const cards = wrapper.findAll('.metric')
+    expect(wrapper.get('a[href="/patrimonios/duplicidades"]').text()).toContain('Revisar suspeitas')
+    const cards = wrapper.findAll('.metric').slice(0, 4)
     expect(cards.map(card => card.get('h2').text())).toEqual(['Total de patrimônios', 'Valor de aquisição', 'Categorias', 'Setores'])
     expect(cards.map(card => card.get('strong').text())).toEqual(['1', 'R$ 125,50', '2', '3'])
     expect(wrapper.find('form').exists()).toBe(false)

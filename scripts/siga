@@ -11,6 +11,11 @@ case "${1:-}" in
     cd backend
     ../.venv/bin/alembic upgrade head
     ;;
+  duplicidades-verificar)
+    shift
+    cd backend
+    ../.venv/bin/python -m siga.duplicate_scan "$@"
+    ;;
   demo)
     shift
     cd backend
@@ -56,7 +61,7 @@ case "${1:-}" in
     npm --prefix frontend test
     ;;
   *)
-    printf 'Uso: %s {preparar|migrar|demo [--dados]|isolado|api|web|testar}\n' "$0"
+    printf 'Uso: %s {preparar|migrar|duplicidades-verificar|demo [--dados]|isolado|api|web|testar}\n' "$0"
     exit 2
     ;;
 esac

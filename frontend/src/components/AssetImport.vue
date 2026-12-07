@@ -6,7 +6,8 @@ import type { References } from '../types'
 interface ImportItem { linha: number; numero: string; nome: string; campos_vazios: number; id?: number }
 interface Preview {
   itens: ImportItem[]
-  erros: { linha: number; mensagem: string }[]
+  erros: { linha: number; mensagem: string; id?: number }[]
+  avisos_duplicidade?: { linha: number; numero: string; motivo: string; id?: number }[]
   importados: number
 }
 const props = defineProps<{ references: References | null; initialSector?: string }>()
@@ -123,7 +124,17 @@ async function send(mode: 'columns' | 'preview' | 'confirm') {
     <template v-if="result">
       <p>{{ result.itens.length }} {{ result.itens.length === 1 ? 'bem válido' : 'bens válidos' }} · {{ result.erros.length }} {{ result.erros.length === 1 ? 'linha com erro' : 'linhas com erro' }}</p>
       <p v-if="result.erros.length"><a :href="errorReport" download="erros-importacao.csv">Baixar relatório de erros</a></p>
-      <ul v-if="result.erros.length" class="error"><li v-for="issue in result.erros" :key="issue.linha">Linha {{ issue.linha }} · {{ issue.mensagem }}</li></ul>
+      <ul v-if="result.erros.length" class="error"><li v-for="issue in result.erros" :key="issue.linha">Linha {{ issue.linha }} · {{ issue.mensagem }}
+        <RouterLink v-if="issue.id" :to="{ name: 'detail', params: { id: issue.id } }">Ver ficha existente</RouterLink>
+      </li></ul>
+      <div v-if="result.avisos_duplicidade?.length" class="duplicate-warning stack">
+        <h3>Possíveis duplicidades na planilha</h3>
+        <ul><li v-for="(warning, i) in result.avisos_duplicidade" :key="i">
+          Linha {{ warning.linha }} · {{ warning.motivo }} ·
+          <RouterLink v-if="warning.id" :to="{ name: 'detail', params: { id: warning.id } }">{{ warning.numero }}</RouterLink>
+          <span v-else>{{ warning.numero }}</span>
+        </li></ul>
+      </div>
       <div v-if="result.itens.length" class="table-wrap"><table><thead><tr><th scope="col">Linha</th><th scope="col">Patrimônio</th><th scope="col">Nome</th><th scope="col">Campos em branco</th></tr></thead>
         <tbody><tr v-for="item in result.itens" :key="item.linha"><td>{{ item.linha }}</td><td>{{ item.numero }}</td><td>{{ item.nome }}</td><td>{{ item.campos_vazios }}</td></tr></tbody></table></div>
       <button class="button primary" type="button" :disabled="busy || !!result.erros.length" @click="send('confirm')">Confirmar importação</button>
