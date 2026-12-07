@@ -91,8 +91,8 @@ small, .muted { color: var(--muted); }
 .profile-activity time { color: var(--muted); }
 .compact .sidebar-brand { flex-direction: column; gap: 12px; }
 .compact .sidebar nav span, .compact .brand-label, .compact .sidebar-footer .account-name { display: none; }
-.topbar { min-height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 4px var(--page-padding); background: var(--panel); border-bottom: 1px solid var(--border); }
-.topbar-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: 500; }
+.topbar { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px var(--page-padding); background: var(--panel); border-bottom: 1px solid var(--border); }
+.topbar-title { color: var(--muted); font-weight: 500; }
 .account { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .account-name { min-width: 0; }
 .account-name strong { font-size: 12px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -165,7 +165,7 @@ td a { text-decoration: underline; }
   .drawer-overlay { display: block; position: fixed; z-index: 11; inset: 0; background: rgb(15 23 42 / .58); }
   body:has(.mobile-open) { overflow: hidden; }
   .mobile-menu, .drawer-close { display: inline-grid; }
-  .collapse { display: none; }
+  .collapse, .topbar-title { display: none; }
   .compact .sidebar-brand { flex-direction: row; }
   .compact .sidebar nav span, .compact .brand-label, .compact .sidebar-footer .account-name { display: block; }
   .topbar { gap: 8px; }
