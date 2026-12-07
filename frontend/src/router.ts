@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import { useSession } from './stores/session'
 import Dashboard from './pages/Dashboard.vue'
 import Overview from './pages/Overview.vue'
+import Profile from './pages/Profile.vue'
 import Assets from './pages/Assets.vue'
 import AssetPage from './pages/AssetPage.vue'
 import Login from './pages/Login.vue'
@@ -28,6 +29,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/usuarios/novo', name: 'user-registration', component: UserRegistration },
       { path: '/analise', name: 'intelligence', component: Intelligence },
       { path: '/planilhas', name: 'spreadsheets', component: Spreadsheets },
+      { path: '/perfil', name: 'profile', component: Profile },
       { path: '/historico', name: 'history', component: History },
       { path: '/auditoria', name: 'audit', component: Audit },
       { path: '/:pathMatch(.*)*', redirect: '/' },

@@ -591,3 +591,35 @@ def test_integridade_de_localizacao_e_edicao_sem_mudanca(client, scenario):
     assert client.put(url, json={**fields, "versao": asset["versao"]}).json()["versao"] == 1
     assert client.get("/api/historico", params={"bem_id": asset["id"]}).json()["total"] == 1
     assert client.get("/api/bens/2147483647").status_code == 404
+
+
+def test_perfil_proprio_atualiza_credenciais_e_isola_atividade(client, scenario):
+    passwords, _, _, _ = scenario
+    url = "/api/usuarios/me"
+    assert client.get(url).status_code == 401
+    assert client.get(url + "/atividade").status_code == 401
+    assert login(client, "titular", passwords[0]).status_code == 200
+    old_email, new_email = "perfil-original@siga.example", "perfil-novo@siga.example"
+    old_password, new_password = token_urlsafe(16), token_urlsafe(16)
+    created = client.post("/api/usuarios", json={"nome": "Pessoa de perfil", "email": old_email,
+                          "senha": old_password, "perfil": "ESTAGIARIO"})
+    assert created.status_code == 201
+    assert client.post("/api/auth/login", json={"email": old_email, "senha": old_password}).status_code == 200
+    assert client.get(url).json() == {"nome": "Pessoa de perfil", "email": old_email, "perfil": "ESTAGIARIO"}
+    assert client.get(url + "/atividade").json() == {"itens": []}
+    asset = client.post("/api/bens", json={"numero_patrimonio": "PERFIL-QA", "nome": "Equipamento fictício"}).json()
+    activity = client.get(url + "/atividade").json()["itens"]
+    assert [(item["acao"], item["referencia_id"]) for item in activity] == [("INCLUSAO", asset["id"])]
+    body = {"nome": "Perfil atualizado", "email": new_email, "senha_atual": old_password, "nova_senha": new_password}
+    assert client.put(url, json={**body, "perfil": "TITULAR"}).status_code == 422
+    assert client.put(url, json={**body, "senha_atual": "incorreta"}).status_code == 403
+    assert client.put(url, json={**body, "email": "titular.demo@siga.example"}).status_code == 409
+    with TestClient(app, headers={"Origin": origin}) as other:
+        assert other.post("/api/auth/login", json={"email": old_email, "senha": old_password}).status_code == 200
+        updated = client.put(url, json=body)
+        assert updated.status_code == 200, updated.text
+        assert updated.json() == {"nome": "Perfil atualizado", "email": new_email, "perfil": "ESTAGIARIO"}
+        assert client.get("/api/auth/me").status_code == 200
+        assert other.get("/api/auth/me").status_code == 401
+    assert client.post("/api/auth/login", json={"email": old_email, "senha": old_password}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": new_email, "senha": new_password}).status_code == 200

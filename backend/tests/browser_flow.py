@@ -179,8 +179,24 @@ def run_flow(client, passwords, sector_id, baseline):
                 events = db.scalars(select(History).where(History.bem_id == asset.id).order_by(History.versao)).all()
                 assert [event.operacao for event in events] == ["INCLUSAO", "EDICAO"]
                 assert events[-1].depois["valor_aquisicao"] == "30.75"
+            click(".sidebar-footer a[href='/perfil']")
+            body_mentions("Minha atividade recente")
+            body_mentions("Cadastro de bem")
+            fill("input[autocomplete=name]", "Estagiário atualizado no teste")
+            fill("#profile-current-password", passwords[1])
+            button("Salvar alterações")
+            body_mentions("Dados da conta atualizados.")
+            assert script("return document.querySelector('.sidebar-footer').innerText.includes('Estagiário atualizado')")
+            call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride", "params": {
+                "width": 390, "height": 800, "deviceScaleFactor": 1, "mobile": False,
+            }})
+            assert script("return document.documentElement.scrollWidth <= innerWidth")
+            click("[aria-label='Abrir menu']")
+            assert script("""return !!document.querySelector('.mobile-open .sidebar-footer a[href="/perfil"]')""")
+            script("document.querySelector('[aria-label=Sair]').scrollIntoView({block: 'nearest'})")
             click("[aria-label='Sair']")
             body_mentions("Entrar no SIGA")
+            call("POST", "/goog/cdp/execute", {"cmd": "Emulation.clearDeviceMetricsOverride", "params": {}})
             fill("input[autocomplete=username]", "titular.demo@siga.example")
             fill("input[type=password]", passwords[0])
             click("form button.primary")

@@ -39,7 +39,7 @@ async function closeMenu(navigating = false) {
 }
 function trapMenu(event: KeyboardEvent) {
   if (!mobile.value) return
-  const items = (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.drawer-close, nav a[href]')
+  const items = (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.drawer-close, nav a[href], .sidebar-footer a[href], .sidebar-footer button:not([disabled])')
   const first = items[0]
   const last = items[items.length - 1]
   if (event.shiftKey && document.activeElement === first) {
@@ -55,6 +55,7 @@ async function logout() {
   error.value = ''
   try {
     await session.signOut()
+    mobile.value = false
     await router.replace('/entrar')
   } catch (issue) {
     error.value = (issue as Error).message
@@ -84,7 +85,16 @@ async function logout() {
         <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/usuarios/novo" active-class="active" title="Cadastro de usuários" @click="closeMenu(true)"><UserPlus :size="19" /><span>Cadastro de usuários</span></RouterLink>
         <RouterLink to="/analise" active-class="active" title="Análise inteligente" @click="closeMenu(true)"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
       </nav>
-      <div class="sidebar-footer"><small>v0.1.0</small></div>
+      <div class="sidebar-footer">
+        <RouterLink class="sidebar-account-link" :to="{ name: 'profile' }" active-class="active" title="Meu perfil"
+          aria-label="Meu perfil" @click="closeMenu(true)">
+          <span class="avatar" aria-hidden="true">{{ session.user.nome.slice(0, 1).toUpperCase() }}</span>
+          <span class="account-name"><strong>{{ session.user.nome }}</strong><small>Meu perfil</small></span>
+        </RouterLink>
+        <button type="button" class="sidebar-account-link" aria-label="Sair" title="Sair" @click="logout">
+          <LogOut :size="19" aria-hidden="true" /><span class="account-name">Sair</span>
+        </button>
+      </div>
     </aside>
     <div class="workspace" :inert="mobile || undefined">
       <header class="topbar">
@@ -92,9 +102,7 @@ async function logout() {
         <span class="topbar-title">SIGA</span>
         <div class="account">
           <button class="icon-button" :aria-label="theme.dark ? 'Ativar tema claro' : 'Ativar tema escuro'" @click="theme.toggle()"><Sun v-if="theme.dark" :size="19" /><Moon v-else :size="19" /></button>
-          <span class="avatar" aria-hidden="true">{{ session.user.nome.slice(0, 1).toUpperCase() }}</span>
-          <div class="account-name"><strong>{{ session.user.nome }}</strong><small>{{ session.user.perfil === 'TITULAR' ? 'Titular' : 'Estagiário' }}</small></div>
-          <button class="icon-button" aria-label="Sair" @click="logout"><LogOut :size="18" /></button>
+
         </div>
       </header>
       <main id="principal" ref="content" tabindex="-1">

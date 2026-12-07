@@ -35,6 +35,11 @@ def password_hash(password: str, salt=None):
     return f"{salt.hex()}:{hashed.hex()}"
 
 
+def password_matches(password: str, stored: str) -> bool:
+    calculated = password_hash(password, bytes.fromhex(stored.split(":")[0]))
+    return compare_digest(stored, calculated)
+
+
 DUMMY = password_hash(token_urlsafe())
 
 
@@ -88,8 +93,7 @@ def login(body: Credentials, request: Request, response: Response, db: DB):
 
     user = db.scalar(select(User).where(User.email == email, User.ativo))
     stored = user.senha_hash if user else DUMMY
-    calculated = password_hash(body.senha, bytes.fromhex(stored.split(":")[0]))
-    if not compare_digest(stored, calculated) or user is None:
+    if not password_matches(body.senha, stored) or user is None:
         raise HTTPException(401, "E-mail ou senha inválidos.")
 
     previous = request.cookies.get(COOKIE)
