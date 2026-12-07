@@ -543,3 +543,34 @@ it('abre detalhes dos cards com o recorte aplicado e mantém a atividade no esco
     vi.unstubAllGlobals()
   }
 })
+
+it('permite ao titular excluir pelo detalhe do setor e voltar à lista', async () => {
+  fetchMock.mockImplementation((url: string, options?: RequestInit) => {
+    if (url.endsWith('/me')) return answer({ ...user, perfil: 'TITULAR' })
+    if (url.endsWith('/referencias')) return answer(references)
+    if (options?.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }))
+    if (url.includes('/setores/resumo')) return answer([])
+    return answer({ total: 0, itens: [] })
+  })
+  const { global, router } = await setup('/patrimonios/setor/4')
+  const wrapper = mount(Assets, { global })
+  await flushPromises()
+  const dialog = wrapper.get('dialog').element as HTMLDialogElement
+  dialog.showModal = () => { dialog.open = true }
+  dialog.close = () => { dialog.open = false }
+  try {
+    await wrapper.get('.page-heading button[aria-haspopup="dialog"]').trigger('click')
+    expect(dialog.open).toBe(true)
+    expect(dialog.textContent).toContain('Excluir Laboratório?')
+    await wrapper.get('#remove-sector-password').setValue('senha-ficticia')
+    await wrapper.get('dialog form').trigger('submit')
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/setores/4', expect.objectContaining({
+      method: 'DELETE', body: JSON.stringify({ senha: 'senha-ficticia' }),
+    }))
+    expect(router.currentRoute.value.path).toBe('/patrimonios')
+    expect(wrapper.text()).toContain('Setor excluído.')
+  } finally {
+    wrapper.unmount()
+  }
+})

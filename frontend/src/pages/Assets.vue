@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, Building2, Plus, Search, Trash2 } from '@lucide/vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AssetFilters from '../components/AssetFilters.vue'
 import PasswordField from '../components/PasswordField.vue'
 import ReferenceForm from '../components/ReferenceForm.vue'
@@ -12,6 +12,7 @@ import type { Asset, Reference, References } from '../types'
 
 interface SectorSummary { id: number | null; nome: string; total: number; predio_id?: number | null }
 const route = useRoute()
+const router = useRouter()
 const session = useSession()
 const newSector = ref(false)
 const showLocations = ref(false)
@@ -39,19 +40,25 @@ const sectorGroups = computed(() => {
   })).sort((first, second) => first.id === null ? 1 : second.id === null ? -1 : first.name.localeCompare(second.name, 'pt-BR'))
 })
 const removalDialog = ref<HTMLDialogElement>()
-const selectedSector = ref<SectorSummary>()
+type RemovableSector = Reference & { predio_id?: number | null }
+const selectedSector = ref<RemovableSector>()
+const currentSector = computed(() => references.value?.setor_id.find(item => String(item.id) === route.params.setor))
+const canRemoveSector = computed(() => session.user?.perfil === 'TITULAR')
 const removalBuilding = computed(() => references.value?.predio_id.find(item => item.id === selectedSector.value?.predio_id)?.nome)
 const removalPassword = ref('')
 const removalError = ref('')
 const removing = ref(false)
 const removalNotice = ref('')
 
-function confirmRemoval(sector: SectorSummary) {
-  selectedSector.value = sector
+async function confirmRemoval(sector: SectorSummary | RemovableSector) {
+  if (!canRemoveSector.value || sector.id === null) return
+  selectedSector.value = { ...sector, id: sector.id }
   removalPassword.value = ''
   removalError.value = ''
   removalNotice.value = ''
+  await nextTick()
   removalDialog.value?.showModal()
+  removalDialog.value?.querySelector<HTMLInputElement>('#remove-sector-password')?.focus()
 }
 
 function closeRemoval() {
@@ -79,6 +86,10 @@ async function removeSector() {
   removalNotice.value = 'Setor excluído.'
   references.value = null
   if (filters.value.setor_id === String(sector.id)) filters.value.setor_id = ''
+  if (inSector.value) {
+    await router.replace({ name: 'assets', query: { ...applied.value, setor_id: filters.value.setor_id || undefined } })
+    return
+  }
   await load(1, true)
 }
 const result = ref<{ total: number; itens: Asset[] }>({ total: 0, itens: [] })
@@ -166,7 +177,11 @@ watch(() => route.fullPath, () => {
   <RouterLink v-if="inSector" class="back-link" :to="{ name: 'assets', query: applied }"><ArrowLeft :size="16" /> Todos os setores</RouterLink>
   <div class="page-heading">
     <div><h1>{{ inSector ? sectorName : 'Patrimônios' }}</h1><p>{{ inSector ? 'Bens deste setor, agrupados por categoria.' : 'Abra um setor para ver os bens por categoria.' }}</p></div>
-    <RouterLink v-if="inSector && references && route.params.setor !== 'sem-setor'" class="button primary" :to="{ name: 'create', query: { setor: String(route.params.setor) } }"><Plus :size="18" /> Cadastrar bem</RouterLink>
+    <div v-if="inSector && currentSector" class="heading-actions">
+      <button v-if="canRemoveSector" type="button" class="button secondary" aria-haspopup="dialog"
+        @click="confirmRemoval(currentSector)"><Trash2 :size="17" aria-hidden="true" /> Excluir setor</button>
+      <RouterLink class="button primary" :to="{ name: 'create', query: { setor: String(currentSector.id) } }"><Plus :size="18" /> Cadastrar bem</RouterLink>
+    </div>
     <div v-else-if="!inSector" class="heading-actions">
       <button v-if="references" class="button secondary" type="button" :aria-expanded="showLocations"
         :aria-controls="showLocations ? 'inventory-locations' : undefined" @click="showLocations = !showLocations">
@@ -243,9 +258,9 @@ watch(() => route.fullPath, () => {
                 :to="{ name: 'create', query: { setor: String(sector.id) } }" :aria-label="'Cadastrar bem em ' + sector.nome">
                 <Plus :size="16" aria-hidden="true" /> Cadastrar bem
               </RouterLink>
-              <button v-if="session.user?.perfil === 'TITULAR'" type="button" class="icon-button"
-                :aria-label="'Excluir setor ' + sector.nome" title="Excluir setor" @click="confirmRemoval(sector)">
-                <Trash2 :size="17" aria-hidden="true" />
+              <button v-if="canRemoveSector" type="button" class="button secondary sector-card-action" aria-haspopup="dialog"
+                :aria-label="'Excluir setor ' + sector.nome" @click="confirmRemoval(sector)">
+                <Trash2 :size="17" aria-hidden="true" /> Excluir setor
               </button>
             </div>
           </article>
