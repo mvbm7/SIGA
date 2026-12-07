@@ -122,6 +122,16 @@ def run_flow(client, passwords, sector_id, baseline):
             assert script("return document.documentElement.dataset.theme") == "dark"
             click("[aria-label='Ativar tema claro']")
             click("a[href='/patrimonios']")
+            find(".sector-card")
+            script("document.querySelector('.sector-card').scrollIntoView({block: 'center'})")
+            wait_for(lambda: script("""const card = document.querySelector('.sector-card');
+                const box = card.getBoundingClientRect();
+                const hit = document.elementFromPoint(box.left + 8, box.top + 8);
+                if (!hit?.matches('.sector-card-link')) return false;
+                hit.click();
+                return true;"""))
+            wait_for(lambda: "/patrimonios/setor/" in call("GET", "/url"))
+            click("a[href='/patrimonios']")
             click(f"a[href='/patrimonios/novo?setor={sector_id}']")
             number = "0000" + token_urlsafe(6)
             fill("form input[maxlength='80']", number)

@@ -234,8 +234,11 @@ tbody tr:focus-within { background: var(--subtle); }
 .sector-block tbody tr:last-child td { border-bottom: 0; }
 
 .sector-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 244px), 1fr)); gap: var(--space-gap); }
-.sector-card { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+.sector-card { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
 .sector-card-link { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; color: var(--ink); }
+.sector-card-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.sector-card-link:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 3px; }
+.sector-card .heading-actions > :is(a, button) { position: relative; z-index: 1; }
 .sector-card .metric-icon { margin: 0; }
 .sector-card strong, .sector-card small { display: block; overflow-wrap: anywhere; }
 .sector-card-link > svg { color: var(--brand); }
