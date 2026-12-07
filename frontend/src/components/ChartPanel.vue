@@ -37,8 +37,9 @@ function updateMotion() {
 }
 const chartOptions = computed<EChartsCoreOption>(() => {
   const background = theme.dark ? "dark" : "light"
-  const css = getComputedStyle(document.documentElement)
+  const css = getComputedStyle(element.value ?? document.documentElement)
   const colors = ['--chart-1', '--chart-2', '--chart-3', '--chart-4', '--chart-5'].map(key => css.getPropertyValue(key).trim())
+  const accent = css.getPropertyValue('--accent').trim()
   const text = css.getPropertyValue('--muted').trim()
   const grid = css.getPropertyValue('--border').trim()
   const horizontal = props.kind === 'horizontal'
@@ -81,7 +82,8 @@ const chartOptions = computed<EChartsCoreOption>(() => {
     yAxis: horizontal ? { ...category, inverse: true } : value,
     dataZoom: entries.length > 10 ? [{ type: 'slider', ...(horizontal ? { yAxisIndex: 0 } : { xAxisIndex: 0 }) }] : [],
     series: props.kind === 'line'
-      ? [{ id: 'patrimonio', type: 'line', data: entries, areaStyle: { opacity: 0.12 }, smooth: false, symbolSize: 7 }]
+      ? [{ id: 'patrimonio', type: 'line', data: entries, itemStyle: { color: accent }, lineStyle: { width: 3 },
+          areaStyle: { opacity: 0.16 }, smooth: false, symbolSize: 7 }]
       : [{ id: 'patrimonio', type: 'bar', data: entries, barMaxWidth: 38, itemStyle: { borderRadius: horizontal ? [0, 6, 6, 0] : [6, 6, 0, 0] } }],
   }
 })
@@ -134,7 +136,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <article class="panel chart-panel" :class="{ 'chart-panel-details': modalDetails }" @click="openFromPanel">
+  <article class="panel chart-panel" :data-tone="{ horizontal: 'teal', bar: 'indigo', line: 'blue', pie: 'violet', treemap: 'slate' }[kind]" :class="{ 'chart-panel-details': modalDetails }" @click="openFromPanel">
     <div class="chart-heading">
       <h2>{{ title }}</h2>
       <button v-if="modalDetails" ref="detailsButton" type="button" class="button secondary" aria-haspopup="dialog"

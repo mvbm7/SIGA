@@ -12,23 +12,23 @@ const emit = defineEmits<{ details: [metric: 'total' | 'value' | 'categories' | 
 
 <template>
   <div class="cards">
-    <article class="panel metric">
+    <article class="panel metric" data-tone="blue">
       <span class="metric-icon"><Archive :size="19" aria-hidden="true" /></span>
       <h2><button v-if="interactive" type="button" class="metric-details" aria-haspopup="dialog"
         @click="emit('details', 'total', $event)">Total de patrimônios</button><template v-else>Total de patrimônios</template></h2><strong>{{ number.format(data.total) }}</strong>
     </article>
-    <article class="panel metric">
+    <article class="panel metric" data-tone="teal">
       <span class="metric-icon"><Banknote :size="20" aria-hidden="true" /></span>
       <h2><button v-if="interactive" type="button" class="metric-details" aria-haspopup="dialog"
         @click="emit('details', 'value', $event)">Valor de aquisição</button><template v-else>Valor de aquisição</template></h2><strong>{{ money(data.valor_aquisicao) }}</strong>
       <p>{{ number.format(data.sem_valor) }} {{ data.sem_valor === 1 ? 'bem' : 'bens' }} sem valor informado</p>
     </article>
-    <article class="panel metric">
+    <article class="panel metric" data-tone="violet">
       <span class="metric-icon"><Layers3 :size="20" aria-hidden="true" /></span>
       <h2><button v-if="interactive" type="button" class="metric-details" aria-haspopup="dialog"
         @click="emit('details', 'categories', $event)">Categorias</button><template v-else>Categorias</template></h2><strong>{{ number.format(data.categorias) }}</strong><p>Com bens cadastrados</p>
     </article>
-    <article class="panel metric">
+    <article class="panel metric" data-tone="slate">
       <span class="metric-icon"><Building2 :size="19" aria-hidden="true" /></span>
       <h2><button v-if="interactive" type="button" class="metric-details" aria-haspopup="dialog"
         @click="emit('details', 'sectors', $event)">Setores</button><template v-else>Setores</template></h2><strong>{{ number.format(data.setores) }}</strong><p>Com bens cadastrados</p>

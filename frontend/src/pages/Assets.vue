@@ -225,7 +225,7 @@ watch(() => route.fullPath, () => {
     <AssetFilters v-model="filters" :references="references" :hide-sector="inSector" />
     <button class="button secondary" :disabled="loading"><Search :size="17" /> Pesquisar</button>
   </form>
-  <p v-if="removalNotice" class="notice" role="status">{{ removalNotice }}</p>
+  <p v-if="removalNotice" class="notice" data-signal="success" role="status">{{ removalNotice }}</p>
   <dialog ref="removalDialog" class="panel sector-removal" aria-labelledby="remove-sector-title" @cancel.prevent="closeRemoval">
     <form v-if="selectedSector" class="stack" @submit.prevent="removeSector">
       <h2 id="remove-sector-title">Excluir {{ selectedSector.nome }}?</h2>

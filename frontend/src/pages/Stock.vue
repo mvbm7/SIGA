@@ -161,7 +161,7 @@ onMounted(() => run(refresh))
     <a class="button secondary" href="/api/estoque/relatorio.xlsx"><Download :size="17" /> Exportar estoque</a>
   </div>
   <p v-if="error" role="alert" class="notice error">{{ error }}</p>
-  <p v-if="status" role="status" class="notice">{{ status }}</p>
+  <p v-if="status" role="status" class="notice" data-signal="success">{{ status }}</p>
   <button v-if="!loaded" class="button secondary" :disabled="busy" @click="run(refresh)">{{ busy ? 'Carregando estoque…' : 'Carregar estoque' }}</button>
 
   <template v-if="loaded">
@@ -169,9 +169,9 @@ onMounted(() => run(refresh))
       <h2>Disponibilidade</h2>
       <div class="stock-summary">
         <p><strong>{{ stock.bens.length }}</strong> bens vinculados</p>
-        <p><strong>{{ available }}</strong> disponíveis</p>
-        <p><strong>{{ stock.bens.filter(item => item.reserva_id).length }}</strong> reservados</p>
-        <p><strong>{{ shortages.length }}</strong> grupos abaixo do mínimo</p>
+        <p data-signal="success"><strong>{{ available }}</strong> disponíveis</p>
+        <p data-signal="info"><strong>{{ stock.bens.filter(item => item.reserva_id).length }}</strong> reservados</p>
+        <p :data-signal="shortages.length ? 'warning' : 'success'"><strong>{{ shortages.length }}</strong> grupos abaixo do mínimo</p>
       </div>
       <ul v-if="shortages.length">
         <li v-for="item in shortages" :key="item.id">{{ nameOfGroup(item.id) }} · {{ item.disponiveis }} de {{ item.minimo }} disponíveis</li>
@@ -182,7 +182,7 @@ onMounted(() => run(refresh))
           <tbody>
             <tr v-for="item in stock.bens" :key="item.bem_id">
               <td>{{ item.numero }}</td><td>{{ item.nome }}</td><td>{{ item.deposito }} / {{ item.grupo }}</td>
-              <td>{{ item.reserva_id ? 'Reservado' : item.disponivel ? 'Disponível' : 'Indisponível' }}</td>
+              <td><span class="status-chip" :data-signal="item.reserva_id ? 'info' : item.disponivel ? 'success' : 'warning'">{{ item.reserva_id ? 'Reservado' : item.disponivel ? 'Disponível' : 'Indisponível' }}</span></td>
               <td>
                 <button v-if="!item.reserva_id" class="button secondary" type="button" :disabled="busy" @click="ask({
                   path: `/bens/${item.bem_id}/disponibilidade`, method: 'PUT', body: { disponivel: !item.disponivel },

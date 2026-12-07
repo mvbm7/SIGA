@@ -158,8 +158,8 @@ async function submit() {
     <RouterLink class="button" :class="spreadsheetMode ? 'primary' : 'secondary'" :aria-current="spreadsheetMode ? 'page' : undefined"
       :to="{ name: 'create', query: { setor: initialSector || undefined, modo: 'planilha' } }">Importar planilha</RouterLink>
   </nav>
-  <p v-if="route.query.salvo" class="notice" role="status">{{ route.query.salvo === 'novo' ? 'Patrimônio cadastrado.' : 'Alterações salvas.' }}</p>
-  <p v-if="route.query.salvo && experience > 0" class="notice" role="status">+{{ experience }} XP por contribuição validada.</p>
+  <p v-if="route.query.salvo" class="notice" data-signal="success" role="status">{{ route.query.salvo === 'novo' ? 'Patrimônio cadastrado.' : 'Alterações salvas.' }}</p>
+  <p v-if="route.query.salvo && experience > 0" class="notice" data-tone="gold" role="status">+{{ experience }} XP por contribuição validada.</p>
   <p v-if="error" class="error" role="alert">{{ error }}<span v-if="invalid.length"> {{ invalid.map(key => fields[key as keyof AssetInput] ?? key).join(', ') }}.</span></p>
   <RouterLink v-if="conflictingId" class="back-link" :to="{ name: 'detail', params: { id: conflictingId } }">Ver patrimônio já cadastrado</RouterLink>
   <ReferenceForm kind="categoria" v-if="route.name === 'edit' && record && record.categoria_id === null && !loading && session.user?.perfil === 'TITULAR'" @created="addCategory" />

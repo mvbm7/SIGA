@@ -1,0 +1,136 @@
+/* Module accents are decorative. Signals always accompany a textual state. */
+:root {
+  --tone-blue: #1d4ed8;
+  --tone-indigo: #4338ca;
+  --tone-teal: #0f766e;
+  --tone-violet: #6d28d9;
+  --tone-slate: #315582;
+  --tone-gold: #92400e;
+  --tone-info: #075985;
+  --tone-success: #166534;
+  --tone-warning: #92400e;
+  --accent: var(--tone-blue);
+  --accent-wash: 8%;
+}
+:root[data-theme="dark"] {
+  --tone-blue: #93c5fd;
+  --tone-indigo: #a5b4fc;
+  --tone-teal: #5eead4;
+  --tone-violet: #c4b5fd;
+  --tone-slate: #a3c2e6;
+  --tone-gold: #fbbf24;
+  --tone-info: #7dd3fc;
+  --tone-success: #86efac;
+  --tone-warning: #fde68a;
+  --accent-wash: 11%;
+}
+
+[data-tone="blue"] { --accent: var(--tone-blue); }
+[data-tone="indigo"] { --accent: var(--tone-indigo); }
+[data-tone="teal"] { --accent: var(--tone-teal); }
+[data-tone="violet"] { --accent: var(--tone-violet); }
+[data-tone="slate"] { --accent: var(--tone-slate); }
+[data-tone="gold"] { --accent: var(--tone-gold); }
+[data-signal="info"] { --signal: var(--tone-info); }
+[data-signal="success"] { --signal: var(--tone-success); }
+[data-signal="warning"] { --signal: var(--tone-warning); }
+[data-signal="danger"], .error { --signal: var(--danger); }
+
+.workspace {
+  background: radial-gradient(ellipse 55rem 24rem at 100% 0%,
+    color-mix(in srgb, var(--accent) 6%, transparent), transparent);
+}
+.sidebar {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 6%, var(--panel)), var(--panel) 52%);
+}
+.sidebar nav a > svg { color: var(--accent); }
+.sidebar nav a.active,
+.sidebar nav a.active:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.module-accent {
+  height: 3px;
+  width: min(66%, 248px);
+  border-radius: 999px;
+  margin-block-end: 12px;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 38%, transparent), transparent);
+  transform-origin: left center;
+}
+.topbar {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 7%, var(--panel)), var(--panel) 65%);
+}
+.page-heading h1 { color: var(--ink); }
+.filter-panel { background: color-mix(in srgb, var(--accent) 4%, var(--panel)); }
+:is(.metric, .chart-panel, .sector-card, .profile-hero, .conquest-overview) {
+  border-block-start-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: linear-gradient(142deg, color-mix(in srgb, var(--accent) var(--accent-wash), var(--panel)), var(--panel) 64%);
+}
+.metric strong, .chart-panel h2, .stock-summary strong { color: var(--signal, var(--accent)); }
+.metric-icon, .profile-avatar {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+.profile-avatar:focus-visible { outline-color: var(--accent); }
+.overview-link > svg:first-child, .global-search-trigger > svg { color: var(--accent); }
+.table-wrap thead { background: color-mix(in srgb, var(--accent) var(--accent-wash), var(--panel)); }
+.button.primary { background: linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand) 86%, var(--ink))); }
+.button.secondary[aria-current="page"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, var(--panel));
+}
+.status-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--signal, var(--accent));
+  background: color-mix(in srgb, var(--signal, var(--accent)) 11%, var(--panel));
+}
+.status-chip::before {
+  content: '';
+  flex: 0 0 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.notice, .error {
+  color: var(--signal, var(--accent));
+  background: color-mix(in srgb, var(--signal, var(--accent)) 9%, var(--panel));
+  border-inline-start: 3px solid var(--signal, var(--accent));
+}
+.inbox-entry.unread {
+  border-inline-start: 3px solid var(--tone-info);
+  background: color-mix(in srgb, var(--tone-info) 9%, var(--panel));
+}
+.login-layout {
+  background:
+    radial-gradient(ellipse at 18% 18%, color-mix(in srgb, var(--tone-blue) 13%, transparent), transparent 48%),
+    radial-gradient(ellipse at 86% 84%, color-mix(in srgb, var(--tone-teal) 9%, transparent), transparent 44%);
+}
+.login-panel { border-block-start: 3px solid var(--tone-blue); }
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="reduced"]) .brand-mark { animation: mark-arrival 1.7s ease-out both; }
+  :root:not([data-motion="reduced"]) .module-accent { animation: accent-arrival .55s ease-out both; }
+  :root:not([data-motion="reduced"]) .notice[data-signal="success"][role="status"] { animation: feedback-arrival .45s ease-out; }
+}
+@keyframes mark-arrival {
+  0% { translate: 0 0; }
+  30% { translate: 0 -3px; }
+  65%, 100% { translate: 0 0; }
+}
+@keyframes accent-arrival {
+  from { scale: .28 1; opacity: .55; }
+  to { scale: 1 1; opacity: 1; }
+}
+@keyframes feedback-arrival {
+  from { opacity: .75; translate: 0 3px; }
+  to { opacity: 1; translate: 0 0; }
+}

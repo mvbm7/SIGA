@@ -56,7 +56,7 @@ async function submit() {
 
 <template>
   <div class="page-heading"><div><h1>Cadastro de usuários</h1><p>Crie contas individuais para a equipe do Setor de Patrimônio.</p></div></div>
-  <p v-if="created" class="notice" role="status">Conta de {{ created.nome }} criada. E-mail <strong>{{ created.email }}</strong>.</p>
+  <p v-if="created" class="notice" data-signal="success" role="status">Conta de {{ created.nome }} criada. E-mail <strong>{{ created.email }}</strong>.</p>
   <form class="panel stack" autocomplete="off" @submit.prevent="submit">
     <div class="form-grid">
       <label>Nome completo<input v-model="name" :aria-invalid="invalid.includes('nome')" maxlength="160" required></label>

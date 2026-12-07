@@ -50,8 +50,8 @@ async function submit() {
     <section class="login-panel panel">
       <Brand />
       <h1>Entrar no SIGA</h1>
-      <p v-if="route.query.expirada" class="notice" role="status">Sua sessão expirou. Entre novamente.</p>
-      <p v-if="route.query.indisponivel" class="notice" role="status">O serviço está temporariamente indisponível.</p>
+      <p v-if="route.query.expirada" class="notice" data-signal="warning" role="status">Sua sessão expirou. Entre novamente.</p>
+      <p v-if="route.query.indisponivel" class="notice" data-signal="warning" role="status">O serviço está temporariamente indisponível.</p>
       <form class="stack" @submit.prevent="submit">
         <template v-if="!challenge">
         <label>E-mail<input v-model="email" type="email" autocomplete="username" spellcheck="false" required maxlength="254"></label>

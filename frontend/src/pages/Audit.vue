@@ -34,6 +34,10 @@ const notes = ref('')
 const incomplete = ref(false)
 const busy = ref(false)
 const error = ref('')
+const auditTones: Record<string, string> = {
+  ENCONTRADO: 'success', NAO_ENCONTRADO: 'danger', CONCLUIDA: 'success',
+  PENDENTE: 'warning', INCOMPLETO: 'warning', ABERTA: 'info',
+}
 const pending = computed(() => current.value?.itens.some(item => item.status === 'PENDENTE'))
 async function run(operation: () => Promise<void>) {
   if (busy.value) return
@@ -175,9 +179,9 @@ watch(() => route.query.sessao, value => {
     </form>
   </div>
   <template v-else-if="current">
-    <section class="panel stack"><h2>{{ current.titulo }} · {{ labels[current.status] }}</h2>
+    <section class="panel stack"><h2 class="status-heading">{{ current.titulo }} <span class="status-chip" :data-signal="auditTones[current.status]">{{ labels[current.status] }}</span></h2>
       <div class="table-wrap"><table><thead><tr><th scope="col">Bem</th><th scope="col">Resultado</th><th scope="col">Divergência e observação</th><th scope="col">Ação</th></tr></thead>
-        <tbody><tr v-for="item in current.itens" :key="item.bem_id"><td>{{ item.numero }} · {{ item.nome }}</td><td>{{ labels[item.status] }}</td><td>{{ [item.divergencia, item.observacao].filter(Boolean).join(' · ') }}</td>
+        <tbody><tr v-for="item in current.itens" :key="item.bem_id"><td>{{ item.numero }} · {{ item.nome }}</td><td><span class="status-chip" :data-signal="auditTones[item.status]">{{ labels[item.status] }}</span></td><td>{{ [item.divergencia, item.observacao].filter(Boolean).join(' · ') }}</td>
           <td><button v-if="current.status === 'ABERTA'" class="button secondary" :disabled="busy" @click="edit(item)">Conferir</button></td></tr></tbody>
       </table></div>
       <form v-if="editing" class="stack" @submit.prevent="run(save)">
@@ -210,7 +214,7 @@ watch(() => route.query.sessao, value => {
   <section v-else class="panel stack">
     <p v-if="!list.length && !busy">Nenhuma sessão disponível.</p>
     <div v-for="session in list" :key="session.id" class="audit-session">
-      <span>{{ session.titulo }} · {{ labels[session.status] }}</span>
+      <span class="status-heading">{{ session.titulo }} <span class="status-chip" :data-signal="auditTones[session.status]">{{ labels[session.status] }}</span></span>
       <button class="button secondary" :disabled="busy" @click="run(() => detail(session.id))">Ver sessão</button>
     </div>
     <div v-if="total > 20" class="pagination"><button class="button secondary" :disabled="busy || page === 1" @click="load(page - 1)">Anterior</button><span>Página {{ page }}</span><button class="button secondary" :disabled="busy || page * 20 >= total" @click="load(page + 1)">Próxima</button></div>

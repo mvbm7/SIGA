@@ -180,7 +180,7 @@ onMounted(() => {
           </form>
         </details>
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <p v-if="notice" class="notice" role="status">{{ notice }}</p>
+        <p v-if="notice" class="notice" data-signal="success" role="status">{{ notice }}</p>
       </section>
       <ProfilePhoto :photo="profile.avatar_chave" :max-bytes="profile.avatar_max_bytes" @changed="updateAvatar" />
     </template>
