@@ -178,8 +178,9 @@ watch(() => route.fullPath, () => {
   <div class="page-heading">
     <div><h1>{{ inSector ? sectorName : 'Patrimônios' }}</h1><p>{{ inSector ? 'Bens deste setor, agrupados por categoria.' : 'Abra um setor para ver os bens por categoria.' }}</p></div>
     <div v-if="inSector && currentSector" class="heading-actions">
-      <button v-if="canRemoveSector" type="button" class="button secondary" aria-haspopup="dialog"
-        @click="confirmRemoval(currentSector)"><Trash2 :size="17" aria-hidden="true" /> Excluir setor</button>
+      <button v-if="canRemoveSector" type="button" class="button danger sector-delete" aria-haspopup="dialog"
+        :aria-label="'Excluir setor ' + currentSector.nome" title="Excluir setor"
+        @click="confirmRemoval(currentSector)"><Trash2 :size="17" aria-hidden="true" /></button>
       <RouterLink class="button primary" :to="{ name: 'create', query: { setor: String(currentSector.id) } }"><Plus :size="18" /> Cadastrar bem</RouterLink>
     </div>
     <div v-else-if="!inSector" class="heading-actions">
@@ -258,9 +259,9 @@ watch(() => route.fullPath, () => {
                 :to="{ name: 'create', query: { setor: String(sector.id) } }" :aria-label="'Cadastrar bem em ' + sector.nome">
                 <Plus :size="16" aria-hidden="true" /> Cadastrar bem
               </RouterLink>
-              <button v-if="canRemoveSector" type="button" class="button secondary sector-card-action" aria-haspopup="dialog"
-                :aria-label="'Excluir setor ' + sector.nome" @click="confirmRemoval(sector)">
-                <Trash2 :size="17" aria-hidden="true" /> Excluir setor
+              <button v-if="canRemoveSector" type="button" class="button danger sector-delete sector-card-action" aria-haspopup="dialog"
+                :aria-label="'Excluir setor ' + sector.nome" title="Excluir setor" @click="confirmRemoval(sector)">
+                <Trash2 :size="17" aria-hidden="true" />
               </button>
             </div>
           </article>
@@ -289,3 +290,7 @@ watch(() => route.fullPath, () => {
     </template>
   </section>
 </template>
+
+<style scoped>
+.sector-delete { inline-size: 44px; min-block-size: 44px; padding: 0; flex: 0 0 auto; }
+</style>
