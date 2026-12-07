@@ -28,6 +28,8 @@ def authorized(user):
 
 
 def target(kind, related_id):
+    if kind == "SEGURANCA":
+        return "/perfil?aba=seguranca"
     if kind == "ESTOQUE":
         return "/estoque"
     if kind == "CONQUISTA":

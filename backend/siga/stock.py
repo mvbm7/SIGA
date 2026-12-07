@@ -108,7 +108,10 @@ def begin(db, user, operation, resource, body):
 
 
 def announce(db, event, title, message):
-    recipients = db.scalars(select(User.id).where(User.ativo)).all()
+    recipients = select(User.id).where(User.ativo)
+    if title in {"Correção de estoque", "Reserva atualizada"}:
+        recipients = recipients.where(func.coalesce(User.preferencias["avisos_estoque"].as_boolean(), True))
+    recipients = db.scalars(recipients).all()
     for recipient in recipients:
         notify(db, recipient, "ESTOQUE", f"estoque:{event.id}:{title}", title, message, event.id)
 

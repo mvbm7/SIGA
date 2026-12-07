@@ -1,4 +1,4 @@
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -205,7 +205,7 @@ def standings(db, period):
     if start:
         stmt = stmt.where(Ledger.ocorrido_em >= start, Ledger.ocorrido_em <= now())
     score = stmt.group_by(Ledger.usuario_id).having(func.sum(Ledger.xp) > 0).subquery()
-    return select(User.id, User.nome, score.c.xp, func.rank().over(order_by=score.c.xp.desc()).label("posicao")).join(
+    return select(User.id, func.coalesce(User.nome_exibicao, User.nome).label("nome"), User.avatar_chave, score.c.xp, func.rank().over(order_by=score.c.xp.desc()).label("posicao")).join(
         Participation, Participation.usuario_id == User.id,
     ).join(score, score.c.id == User.id).where(User.ativo, User.perfil == "ESTAGIARIO", Participation.ativa, Participation.ranking)
 
@@ -220,7 +220,8 @@ def ranking(db: DB, user: CurrentUser, periodo: Period = "mensal"):
         Ledger.usuario_id.in_([row.id for row in top]),
     ).group_by(Ledger.usuario_id)).all()) if top else {}
     return {"periodo": periodo, "inicio": period_start(periodo, now()), "posicao": own,
-            "itens": [{"nome": row.nome, "iniciais": "".join(word[0].upper() for word in row.nome.split()[:2]), "xp": row.xp,
+            "xp_proprio": balance(db, user.id, period_start(periodo, now())) if own is not None else None,
+            "itens": [{"nome": row.nome, "avatar_chave": row.avatar_chave, "iniciais": "".join(word[0].upper() for word in row.nome.split()[:2]), "xp": row.xp,
                        "nivel": level(max(0, lifetime[row.id]))["nivel"], "posicao": row.posicao, "voce": row.id == user.id}
                       for row in top]}
 
@@ -257,6 +258,9 @@ def summary(db: DB, user: CurrentUser):
         ConquestEvent.usuario_id == user.id, ConquestEvent.acao == "NIVEL",
     ).order_by(ConquestEvent.id.desc())).all()
     return {**level(balance(db, user.id)), "xp_mensal": balance(db, user.id, period_start("mensal", now())),
+            "xp_semanal": balance(db, user.id, period_start("semanal", now())),
+            "xp_pendente": db.scalar(select(func.coalesce(func.sum(Contribution.pontos), 0)).where(
+                Contribution.usuario_id == user.id, Contribution.status == "PENDENTE")),
             "participar": bool(member and member.ativa), "ranking": bool(member and member.ranking),
             "avisos": member.avisos if member else True, "posicoes": ranks, "medalhas": medals, "contribuicoes": stats,
             "evolucao": [{"nome": key, "total": value} for key, value in xp_months],
@@ -274,22 +278,34 @@ def levels(user: CurrentUser):
 
 @router.get("/historico")
 def ledger(db: DB, user: CurrentUser, pagina: int = Query(1, ge=1, le=100000),
-           tipo: str | None = Query(None, max_length=24)):
+           tipo: str | None = Query(None, max_length=24),
+           situacao: Literal["PENDENTE", "VALIDADA", "REJEITADA", "INVALIDADA"] | None = None,
+           inicio: date | None = None, fim: date | None = None):
     service_enabled()
     entries = select(
         Ledger.id.label("id"), Ledger.xp.label("xp"), Ledger.tipo.label("tipo"),
         Ledger.ocorrido_em.label("ocorrido_em"), Ledger.regra.label("regra"), Ledger.motivo.label("motivo"),
         Ledger.contribuicao_id.label("contribuicao_id"), Ledger.desafio_id.label("desafio_id"),
         func.coalesce(Contribution.status, literal("VALIDADA")).label("status"), literal("LANCAMENTO").label("origem"),
+        Contribution.bem_id.label("bem_id"), Contribution.validado_em.label("validado_em"),
     ).outerjoin(Contribution, Contribution.id == Ledger.contribuicao_id).where(Ledger.usuario_id == user.id)
     waiting = select(
         Contribution.id, literal(0), Contribution.tipo, Contribution.ocorrido_em, Contribution.regra,
         Contribution.motivo, Contribution.id, literal(None), Contribution.status, literal("CONTRIBUICAO"),
+        Contribution.bem_id, Contribution.validado_em,
     ).where(Contribution.usuario_id == user.id, Contribution.status.in_(("PENDENTE", "REJEITADA")))
     combined = union_all(entries, waiting).subquery()
     stmt = select(combined)
     if tipo:
         stmt = stmt.where(combined.c.tipo == tipo)
+    if situacao:
+        stmt = stmt.where(combined.c.status == situacao)
+    if inicio and fim and inicio > fim:
+        raise HTTPException(422, "Informe um período válido.")
+    if inicio:
+        stmt = stmt.where(combined.c.ocorrido_em >= datetime.combine(inicio, time.min, ZONE))
+    if fim:
+        stmt = stmt.where(combined.c.ocorrido_em <= datetime.combine(fim, time.max, ZONE))
     rows = db.execute(stmt.order_by(combined.c.ocorrido_em.desc(), combined.c.origem, combined.c.id.desc())
                       .offset((pagina - 1) * 20).limit(20)).mappings()
     return {"itens": [dict(row) for row in rows],

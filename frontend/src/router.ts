@@ -3,7 +3,6 @@ import { useSession } from './stores/session'
 import Duplicates from './pages/Duplicates.vue'
 import Dashboard from './pages/Dashboard.vue'
 import Overview from './pages/Overview.vue'
-import Profile from './pages/Profile.vue'
 import ConquestAdmin from './pages/ConquestAdmin.vue'
 import { useConquests } from './stores/conquests'
 import Assets from './pages/Assets.vue'
@@ -35,7 +34,7 @@ export function makeRouter(history: RouterHistory = createWebHistory()) {
       { path: '/analise', name: 'intelligence', component: Intelligence },
       { path: '/planilhas', name: 'spreadsheets', component: Spreadsheets },
       { path: '/conquistas/administracao', name: 'conquest-admin', component: ConquestAdmin },
-      { path: '/perfil', name: 'profile', component: Profile },
+      { path: '/perfil', name: 'profile', component: () => import('./pages/Profile.vue') },
       { path: '/historico', name: 'history', component: History },
       { path: '/auditoria', name: 'audit', component: Audit },
       { path: '/:pathMatch(.*)*', redirect: '/' },

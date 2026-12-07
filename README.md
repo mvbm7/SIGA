@@ -51,3 +51,13 @@ SIGA_CONQUISTAS_INICIO=2026-01-01 \
 ```
 
 Entre como estagiário e ative a participação em **Meu perfil → Meu desempenho**. A exibição do nome no ranking é opcional. Titulares acessam **Gerenciar desafios** nos destaques da Visão geral. Para ambiente institucional, configure `SIGA_CONQUISTAS_MODO=institucional` e a data acordada. Nesse modo, um titular precisa validar a contribuição antes que ela pontue.
+
+## Central Meu Perfil
+
+Em ambientes existentes, atualize as dependências, aplique a revisão `0014` com `./scripts/siga migrar` e reinicie a API. O avatar no cabeçalho abre as abas de perfil. A adesão ao segundo fator é voluntária. Para disponibilizar o recurso, gere uma chave Fernet e salve-a como `SIGA_TOTP_KEY` na configuração protegida da instalação.
+
+```bash
+.venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+```
+
+Proteja a chave e preserve uma cópia segura separada do backup do banco. As réplicas da mesma instalação devem usar a mesma chave. Sem ela, o segundo fator de contas já protegidas fica indisponível. Execute `./scripts/siga limpar-eventos-de-seguranca` diariamente no ambiente para aplicar a retenção de 90 dias também nos dias sem acessos.

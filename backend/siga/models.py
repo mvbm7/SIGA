@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     ARRAY, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint,
-    Identity, Index, Numeric, String, UniqueConstraint, func, text,
+    Identity, Index, LargeBinary, Numeric, String, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -56,6 +56,11 @@ class User(Base):
     perfil: Mapped[str] = mapped_column(String(12))
     senha_hash: Mapped[str]
     ativo: Mapped[bool] = mapped_column(default=True)
+    nome_exibicao: Mapped[str | None] = mapped_column(String(160))
+    avatar_chave: Mapped[str | None] = mapped_column(String(48), unique=True)
+    avatar_imagem: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    preferencias: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"), deferred=True)
+    preferencias_versao: Mapped[int] = mapped_column(server_default=text("0"))
     criado_por_id: Mapped[int | None] = mapped_column(ForeignKey("usuario.id", name="fk_usuario_criado_por"))
     criado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -81,6 +86,42 @@ class LoginSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), index=True)
     expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    identificador: Mapped[str] = mapped_column(String(36), unique=True, server_default=text("gen_random_uuid()::text"))
+    iniciada_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    atividade_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dispositivo: Mapped[str | None] = mapped_column(String(90))
+
+
+class AccountEvent(Base):
+    __tablename__ = "conta_evento"
+    __table_args__ = (Index("ix_conta_evento_usuario_data", "usuario_id", "ocorrido_em"),)
+
+    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"))
+    acao: Mapped[str] = mapped_column(String(32))
+    dispositivo: Mapped[str | None] = mapped_column(String(90))
+    ocorrido_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class AccountFactor(Base):
+    __tablename__ = "conta_fator"
+
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), primary_key=True)
+    segredo: Mapped[bytes] = mapped_column(LargeBinary)
+    ativo: Mapped[bool]
+    expira_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ultimo_passo: Mapped[int | None]
+    recuperacao: Mapped[list[str]] = mapped_column(JSONB)
+
+
+class FactorChallenge(Base):
+    __tablename__ = "conta_desafio"
+
+    chave: Mapped[str] = mapped_column(String(64), primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuario.id"), index=True)
+    expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    tentativas: Mapped[int]
+
 
 
 class Asset(Base):

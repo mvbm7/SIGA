@@ -3,7 +3,7 @@ import { api } from '../services/api'
 
 export interface Performance {
   xp: number; nivel: number; titulo: string; proximo: number | null; faltam: number; progresso: number
-  xp_mensal: number; participar: boolean; ranking: boolean; avisos: boolean
+  xp_mensal: number; xp_semanal: number; xp_pendente: number; participar: boolean; ranking: boolean; avisos: boolean
   pendentes: number; posicoes: Record<string, number | null>; contribuicoes: Record<string, number>
   evolucao: { nome: string; total: number }[]
   categorias_xp: { nome: string; total: number }[]

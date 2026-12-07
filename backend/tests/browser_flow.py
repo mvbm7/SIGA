@@ -77,7 +77,7 @@ def run_flow(client, passwords, sector_id, baseline):
                 heading = script("return document.querySelector('h1')?.textContent")
                 alert = script("return document.querySelector('[role=alert]')?.textContent")
                 print("Console:", call("POST", "/log", {"type": "browser"}))
-                print("Estado do formulário:", script("return document.querySelector('form button')?.textContent"))
+                print("URL:", call("GET", "/url"), "Estado do formulário:", script("return document.querySelector('form button')?.textContent"))
                 raise AssertionError(f"Texto esperado: {value!r}. Tela: {heading!r}. Alerta: {alert!r}.") from error
 
         def button(label):
@@ -207,10 +207,15 @@ def run_flow(client, passwords, sector_id, baseline):
             click(".topbar a[href='/perfil']")
             body_mentions("Minha atividade recente")
             body_mentions("Cadastro de bem")
-            fill("input[autocomplete=name]", "Estagiário atualizado no teste")
-            fill("#profile-current-password", passwords[1])
-            button("Salvar alterações")
-            body_mentions("Dados da conta atualizados.")
+            click("a[href='/perfil?aba=minha-conta']")
+            fill("input[autocomplete=nickname]", "Estagiário atualizado no teste")
+            button("Salvar nome de exibição")
+            body_mentions("Nome de exibição atualizado.")
+            click("a[href='/perfil?aba=seguranca']")
+            body_mentions("Sessões ativas")
+            body_mentions("Sessão atual")
+            click("a[href='/perfil?aba=desempenho']")
+            body_mentions("Bens cadastrados")
             assert script("return document.querySelector('.topbar a[href=\"/perfil\"]').innerText.includes('E')")
             call("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride", "params": {
                 "width": 390, "height": 800, "deviceScaleFactor": 1, "mobile": False,
@@ -362,6 +367,9 @@ def run_flow(client, passwords, sector_id, baseline):
                 fill("input[type=password]", passwords[1])
                 click("form button.primary")
                 click(".topbar a[href='/perfil']")
+                body_mentions("Minha atividade recente")
+                click(".profile-tabs a[href='/perfil?aba=conquistas']")
+                wait_for(lambda: call("GET", "/url").endswith("/perfil?aba=conquistas"))
                 body_mentions("Meu desempenho")
                 click("#conquistas input[type=checkbox]")
                 click("#conquistas label:nth-of-type(2) input")

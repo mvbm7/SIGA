@@ -574,3 +574,30 @@ it('permite ao titular excluir pelo detalhe do setor e voltar à lista', async (
     wrapper.unmount()
   }
 })
+
+it('solicita o segundo fator antes de liberar a navegação', async () => {
+  fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/auth/login') return answer({ segundo_fator: true, desafio: 'desafio-ficticio' })
+    if (url === '/api/auth/login/segundo-fator') return answer(user)
+    return answer({})
+  })
+  const { global, router } = await setup('/entrar')
+  const wrapper = mount(Login, { global })
+  try {
+    await wrapper.get('input[type=email]').setValue('estagiario.demo@siga.example')
+    await wrapper.get('#login-password').setValue('senha-ficticia')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/entrar')
+    expect(wrapper.find('#login-password').exists()).toBe(false)
+    await wrapper.get('input[autocomplete=one-time-code]').setValue('123456')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/login/segundo-fator', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ desafio: 'desafio-ficticio', codigo: '123456' }),
+    }))
+    expect(router.currentRoute.value.path).toBe('/')
+  } finally {
+    wrapper.unmount()
+  }
+})

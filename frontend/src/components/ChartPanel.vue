@@ -5,6 +5,7 @@ import { init, use, type EChartsType, type EChartsCoreOption } from 'echarts/cor
 import { BarChart, LineChart, PieChart, TreemapChart } from 'echarts/charts'
 import { AriaComponent, GridComponent, LegendComponent, TooltipComponent, DataZoomComponent } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
+import { useProfilePreferences } from '../stores/profilePreferences'
 import { useTheme } from '../stores/theme'
 import type { Point } from '../types'
 import { number } from '../services/format'
@@ -22,6 +23,7 @@ function openFromPanel(event: MouseEvent) {
 }
 const element = ref<HTMLElement>()
 const theme = useTheme()
+const profilePreferences = useProfilePreferences()
 let chart: EChartsType | undefined
 let observer: ResizeObserver | undefined
 let viewport: IntersectionObserver | undefined
@@ -31,7 +33,7 @@ let previousKind: typeof props.kind | undefined
 const reducedMotion = ref(false)
 
 function updateMotion() {
-  reducedMotion.value = motion?.matches ?? false
+  reducedMotion.value = profilePreferences.values.reduzir_movimento || (motion?.matches ?? false)
 }
 const chartOptions = computed<EChartsCoreOption>(() => {
   const background = theme.dark ? "dark" : "light"
@@ -69,7 +71,7 @@ const chartOptions = computed<EChartsCoreOption>(() => {
       },
     },
   }
-  if (props.kind === 'pie') return { ...common, legend: { type: 'scroll', bottom: 0, textStyle: { color: text } },
+  if (props.kind === 'pie') return { ...common, legend: { show: profilePreferences.values.legenda, type: 'scroll', bottom: 0, textStyle: { color: text } },
     series: [{ id: 'patrimonio', type: 'pie', animationType: 'scale', center: ['50%', '44%'], radius: ['49%', '73%'], label: { show: false }, data: entries }] }
   if (props.kind === 'treemap') return { ...common, series: [{ id: 'patrimonio', type: 'treemap', roam: false, nodeClick: false, breadcrumb: { show: false }, data: entries }] }
   return {
@@ -112,7 +114,8 @@ onMounted(() => {
     observer.observe(element.value)
   }
 })
-watch([() => props.points, () => props.kind, () => theme.dark], render, { flush: 'post' })
+watch([() => props.points, () => props.kind, () => theme.dark, () => profilePreferences.values.legenda], render, { flush: 'post' })
+watch(() => profilePreferences.values.reduzir_movimento, updateMotion)
 watch(reducedMotion, reduce => {
   if (reduce) {
     visible = true

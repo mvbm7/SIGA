@@ -2,11 +2,13 @@
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Archive, ChartNoAxesCombined, ClipboardCheck, FileSpreadsheet, History, LayoutDashboard, LogOut, Menu, Moon, PanelLeftClose, Sparkles, Sun, UserPlus, Warehouse, X } from '@lucide/vue'
+import AccountAvatar from './components/AccountAvatar.vue'
 import Brand from './components/Brand.vue'
 import GlobalSearch from './components/GlobalSearch.vue'
 import Inbox from './components/Inbox.vue'
 import ExperienceHeader from './components/ExperienceHeader.vue'
 import { useConquests } from './stores/conquests'
+import { useProfilePreferences } from './stores/profilePreferences'
 import { useSession } from './stores/session'
 import { useTheme } from './stores/theme'
 
@@ -17,6 +19,16 @@ const theme = useTheme()
 const route = useRoute()
 const router = useRouter()
 const compact = ref(false)
+const preferences = useProfilePreferences()
+watch(() => session.user?.id, id => {
+  preferences.clear()
+  compact.value = false
+  if (id) {
+    preferences.owner = id
+    void preferences.load(id).catch(() => {})
+  }
+}, { immediate: true })
+watch(() => preferences.values.menu_recolhido, value => { compact.value = value })
 const mobile = ref(false)
 const menuButton = ref<HTMLButtonElement>()
 const closeButton = ref<HTMLButtonElement>()
@@ -111,7 +123,7 @@ async function logout() {
           <Inbox ref="inboxPanel" @opened="searchPanel?.close(); experiencePanel?.close()" />
           <ExperienceHeader ref="experiencePanel" @opened="searchPanel?.close(); inboxPanel?.close()" />
           <RouterLink class="avatar profile-avatar" :to="{ name: 'profile' }" title="Meu perfil" aria-label="Meu perfil">
-            {{ session.user.nome.trim().slice(0, 1).toLocaleUpperCase('pt-BR') }}
+            <AccountAvatar :nome="session.user.nome_exibicao || session.user.nome" :foto="session.user.avatar_chave" curta />
           </RouterLink>
         </div>
       </header>

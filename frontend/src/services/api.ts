@@ -4,7 +4,14 @@ export class ApiError extends Error {
   }
 }
 
+let sessionGeneration = 0
+
+export function advanceSessionGeneration() {
+  sessionGeneration++
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const generation = sessionGeneration
   let response: Response
   try {
     response = await fetch('/api' + path, {
@@ -17,7 +24,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   }
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
-    if (response.status === 401 && path !== '/auth/login') {
+    if (response.status === 401 && generation === sessionGeneration && !path.startsWith('/auth/login')) {
       window.dispatchEvent(new Event('siga:expired'))
     }
     throw new ApiError(response.status, typeof data.detail === 'string'

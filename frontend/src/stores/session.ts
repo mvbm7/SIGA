@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ApiError, api } from '../services/api'
+import { ApiError, advanceSessionGeneration, api } from '../services/api'
 import type { User } from '../types'
 
 export const useSession = defineStore('session', {
@@ -14,11 +14,24 @@ export const useSession = defineStore('session', {
       this.checked = true
     },
     async signIn(email: string, senha: string) {
-      this.user = await api<User>('/auth/login', { method: 'POST', body: JSON.stringify({ email, senha }) })
+      const result = await api<User | { segundo_fator: true; desafio: string }>('/auth/login', {
+        method: 'POST', body: JSON.stringify({ email, senha }),
+      })
+      if ('segundo_fator' in result) return result.desafio
+      advanceSessionGeneration()
+      this.user = result
+      this.checked = true
+    },
+    async confirmFactor(desafio: string, codigo: string) {
+      const user = await api<User>('/auth/login/segundo-fator', { method: 'POST', body: JSON.stringify({ desafio, codigo }) })
+      advanceSessionGeneration()
+      this.user = user
       this.checked = true
     },
     async signOut() {
+      advanceSessionGeneration()
       await api('/auth/logout', { method: 'POST' })
+      advanceSessionGeneration()
       this.user = null
       this.checked = true
     },

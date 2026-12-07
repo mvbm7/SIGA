@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Award, Bell, ClipboardCheck, FileSpreadsheet, TriangleAlert, Warehouse } from '@lucide/vue'
+import { Award, Bell, ClipboardCheck, FileSpreadsheet, TriangleAlert, Warehouse, ShieldCheck } from '@lucide/vue'
 import { api, query } from '../services/api'
 
 interface Entry { id: number; tipo: string; titulo: string; mensagem: string; criada_em: string; lida?: boolean; destino: string }
@@ -133,9 +133,9 @@ async function visit(item: Entry) {
     <ul v-else class="inbox-items">
       <li v-for="item in items" :key="item.id" class="inbox-entry" :class="{ unread: item.lida === false }">
         <button type="button" class="inbox-context" :disabled="acting" @click="visit(item)">
-          <component :is="item.tipo === 'ESTOQUE' ? Warehouse : item.tipo === 'CONQUISTA' ? Award : item.tipo === 'AUDITORIA' ? ClipboardCheck : item.tipo.startsWith('DUPLICIDADE') ? TriangleAlert : FileSpreadsheet" :size="18" aria-hidden="true" />
+          <component :is="item.tipo === 'SEGURANCA' ? ShieldCheck : item.tipo === 'ESTOQUE' ? Warehouse : item.tipo === 'CONQUISTA' ? Award : item.tipo === 'AUDITORIA' ? ClipboardCheck : item.tipo.startsWith('DUPLICIDADE') ? TriangleAlert : FileSpreadsheet" :size="18" aria-hidden="true" />
           <span><strong>{{ item.titulo }}</strong><small>{{ item.mensagem }}</small>
-            <small>{{ item.tipo === 'ESTOQUE' ? 'Estoque' : item.tipo === 'CONQUISTA' ? 'Conquistas' : item.tipo === 'AUDITORIA' ? 'Auditoria' : item.tipo.startsWith('DUPLICIDADE') ? 'Duplicidade' : 'Importação' }} ·
+            <small>{{ item.tipo === 'SEGURANCA' ? 'Segurança' : item.tipo === 'ESTOQUE' ? 'Estoque' : item.tipo === 'CONQUISTA' ? 'Conquistas' : item.tipo === 'AUDITORIA' ? 'Auditoria' : item.tipo.startsWith('DUPLICIDADE') ? 'Duplicidade' : 'Importação' }} ·
               <time :datetime="item.criada_em" :title="full.format(new Date(item.criada_em))" :aria-label="full.format(new Date(item.criada_em))">{{ time(item.criada_em) }}</time>
               <span v-if="item.lida === false"> · Não lida</span>
             </small></span>

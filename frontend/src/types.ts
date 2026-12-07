@@ -1,4 +1,6 @@
 export interface User {
+  nome_exibicao?: string | null
+  avatar_chave?: string | null
   id: number
   nome: string
   perfil: 'TITULAR' | 'ESTAGIARIO'

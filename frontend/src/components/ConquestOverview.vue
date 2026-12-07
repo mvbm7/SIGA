@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { Award } from '@lucide/vue'
+import AccountAvatar from './AccountAvatar.vue'
 import { api, query } from '../services/api'
 import { useConquests } from '../stores/conquests'
 
-interface Ranking { posicao: number | null; itens: { nome: string; iniciais: string; xp: number; nivel: number; posicao: number; voce: boolean }[] }
+interface Ranking { posicao: number | null; itens: { nome: string; avatar_chave?: string | null; iniciais: string; xp: number; nivel: number; posicao: number; voce: boolean }[] }
 interface Challenge { id: number; titulo: string; objetivo: number; progresso: number; fim: string; recompensa: number; status: string }
 const state = useConquests()
 const period = ref<'semanal' | 'mensal' | 'geral'>('mensal')
@@ -45,7 +45,7 @@ watch([() => state.active, period], load, { immediate: true })
     <p v-else-if="!ranking.itens.length">Nenhum destaque no período.</p>
     <ol v-else class="stack">
       <li v-for="entry in ranking.itens" :key="entry.nome + entry.iniciais + entry.posicao + entry.voce" class="conquest-rank">
-        <Award :size="18" aria-hidden="true" /><span>{{ entry.posicao }}º · {{ entry.nome }}{{ entry.voce ? ' (você)' : '' }}</span>
+        <span class="avatar"><AccountAvatar :nome="entry.nome" :foto="entry.avatar_chave" /></span><span>{{ entry.posicao }}º · {{ entry.nome }}{{ entry.voce ? ' (você)' : '' }}</span>
         <small>Nível {{ entry.nivel }} · {{ entry.xp }} XP</small>
       </li>
     </ol>

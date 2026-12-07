@@ -362,3 +362,11 @@ tbody tr:focus-within { background: var(--subtle); }
   .xp-trigger .xp-wide { display: none; }
   .xp-trigger { font-size: 12px; }
 }
+
+:root[data-density="compacta"] { --panel-padding: 14px; --space-gap: 12px; }
+:root[data-density="compacta"] :is(td, th) { padding-block: 8px; }
+:root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after {
+  animation-duration: .01ms !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}

@@ -62,7 +62,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0014"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -1101,3 +1101,110 @@ def test_estoque_aprovacoes_simultaneas(client, scenario):
         reservations = db.execute(text("SELECT registro_id FROM estoque_reserva_aprovada WHERE bem_id = :id"),
                                   {"id": asset}).scalars().all()
         assert len(reservations) == 1 and reservations[0] in (first, second)
+
+
+def test_central_perfil_preferencias_foto_e_desempenho(client, scenario):
+    from io import BytesIO
+    from PIL import Image
+
+    passwords, _, _, _ = scenario
+    path = "/api/usuarios/me"
+    assert client.get(path + "/dados").status_code == 401
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+    details = client.get(path + "/dados").json()
+    assert details["ativa"] is True and details["perfil"] == "ESTAGIARIO"
+    assert client.put(path + "/apresentacao", json={"nome_exibicao": "Estagiário QA", "perfil": "TITULAR"}).status_code == 422
+    assert client.put(path + "/apresentacao", json={"nome_exibicao": "Estagiário QA"}).status_code == 200
+    assert client.get("/api/auth/me").json()["nome_exibicao"] == "Estagiário QA"
+
+    old = client.get(path + "/preferencias").json()
+    denied = {**old, "valores": {**old["valores"], "pagina_inicial": "/auditoria"}}
+    assert client.put(path + "/preferencias", json=denied).status_code == 403
+    changed = {**old, "valores": {**old["valores"], "tema": "escuro", "linhas": 50}}
+    assert client.put(path + "/preferencias", json=changed).json()["versao"] == old["versao"] + 1
+    assert client.put(path + "/preferencias", json=changed).status_code == 409
+
+    assert client.put(path + "/avatar", content=b"<svg/>").status_code == 422
+    buffer = BytesIO()
+    Image.new("RGB", (100, 120), "blue").save(buffer, format="JPEG")
+    response = client.put(path + "/avatar", content=buffer.getvalue(), headers={"Content-Type": "image/jpeg"})
+    assert response.status_code == 200, response.text
+    key = response.json()["avatar_chave"]
+    avatar_url = f"/api/usuarios/avatares/{key}"
+    photo = client.get(avatar_url)
+    assert photo.headers["content-type"] == "image/webp"
+    with Image.open(BytesIO(photo.content)) as decoded:
+        assert decoded.size == (512, 512)
+    with TestClient(app, headers={"Origin": origin}) as other:
+        assert other.get(avatar_url).status_code == 401
+        assert login(other, "titular", passwords[0]).status_code == 200
+        assert other.get(avatar_url).status_code == 404
+    assert client.delete(path + "/avatar").status_code == 200
+    assert client.get(avatar_url).status_code == 404
+
+    response = client.get(path + "/desempenho")
+    assert response.status_code == 200, response.text
+    assert "auditoria" not in response.json()["origens"]
+    activity = client.get(path + "/atividades?origem=auditoria&limite=10")
+    assert activity.status_code == 200, activity.text
+    assert activity.json()["itens"] == []
+    assert client.get(path + "/desempenho?periodo=personalizado").status_code == 422
+
+
+def test_central_perfil_segundo_fator_sessoes_e_recuperacao(client, scenario, monkeypatch):
+    import pyotp
+    from cryptography.fernet import Fernet
+
+    passwords, _, _, _ = scenario
+    monkeypatch.setenv("SIGA_TOTP_KEY", Fernet.generate_key().decode())
+    prefix = "/api/usuarios/me/seguranca"
+    assert login(client, "titular", passwords[0]).status_code == 200
+    password = token_urlsafe(18)
+    creds = {"email": "dois-fatores@siga.example", "senha": password}
+    account = client.post("/api/usuarios", json={**creds, "nome": "Conta de dois fatores", "perfil": "ESTAGIARIO"}).json()
+    assert client.post("/api/auth/login", json=creds).status_code == 200
+    old_session = client.cookies.get("siga_session")
+    with TestClient(app, headers={"Origin": origin}) as other:
+        assert other.post("/api/auth/login", json=creds).status_code == 200
+        foreign_id = next(item["id"] for item in other.get(prefix).json()["sessoes"] if item["atual"])
+        assert client.put(prefix + "/senha", json={"senha_atual": password, "nova_senha": password,
+                                                   "confirmacao": "senha divergente"}).status_code == 422
+        assert client.put(prefix + "/senha", json={"senha_atual": password, "nova_senha": password,
+                                                   "confirmacao": password}).status_code == 200
+        assert client.cookies.get("siga_session") != old_session
+        assert other.get("/api/auth/me").status_code == 401
+
+    started = client.post(prefix + "/fator/iniciar", json={"senha_atual": password})
+    assert started.status_code == 200, started.text
+    assert started.headers["cache-control"] == "no-store"
+    body = started.json()
+    assert body["qr"].startswith("data:image/png;base64,")
+    code = pyotp.TOTP(body["chave"]).now()
+    enabled = client.post(prefix + "/fator/confirmar", json={"codigo": code})
+    assert enabled.status_code == 200, enabled.text
+    recovery = enabled.json()["codigos"]
+    assert len(recovery) == 8
+    with Session(engine) as db:
+        from siga.models import AccountFactor
+        factor = db.get(AccountFactor, account["id"])
+        assert body["chave"].encode() not in factor.segredo
+        assert not set(recovery).intersection(factor.recuperacao)
+    assert client.delete(prefix + "/sessoes/" + foreign_id).status_code == 404
+
+    with TestClient(app, headers={"Origin": origin}) as browser:
+        challenge = browser.post("/api/auth/login", json=creds).json()["desafio"]
+        assert browser.get("/api/auth/me").status_code == 401
+        assert browser.post("/api/auth/login/segundo-fator", json={"desafio": challenge, "codigo": code}).status_code == 403
+        assert browser.post("/api/auth/login/segundo-fator", json={"desafio": challenge, "codigo": recovery[0]}).status_code == 200
+        assert browser.post("/api/auth/login/segundo-fator", json={"desafio": challenge, "codigo": recovery[1]}).status_code == 401
+        assert browser.get(prefix).json()["codigos_restantes"] == 7
+        assert client.post(prefix + "/sessoes/revogar-outras").status_code == 204
+        assert browser.get("/api/auth/me").status_code == 401
+        next_challenge = browser.post("/api/auth/login", json=creds).json()["desafio"]
+        assert browser.post("/api/auth/login/segundo-fator",
+                            json={"desafio": next_challenge, "codigo": recovery[0]}).status_code == 403
+
+    assert client.post(prefix + "/fator/desativar", json={"senha_atual": password, "codigo": recovery[1]}).status_code == 200
+    keys = {item["acao"] for item in client.get(prefix).json()["eventos"]}
+    assert {"FATOR_ATIVADO", "RECUPERACAO_USADA", "FATOR_DESATIVADO", "SENHA"} <= keys
+    assert client.get(prefix).json()["fator_ativo"] is False
