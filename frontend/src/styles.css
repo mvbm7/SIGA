@@ -8,8 +8,8 @@
   --subtle: #eff6ff;
   --ink: #0f172a;
   --muted: #475569;
-  --border: #e2e8f0;
-  --field-border: #8493a8;
+  --border: #cbd5e1;
+  --field-border: #718198;
   --brand: #1d4ed8;
   --on-brand: #f8fafc;
   --focus: #1d4ed8;
@@ -29,8 +29,8 @@
   --page-padding: clamp(16px, 2.4vw, 32px);
   --section-gap: 24px;
   --panel-padding: 24px;
-  --radius: 12px;
-  --small-radius: 8px;
+  --radius: 14px;
+  --small-radius: 10px;
   --shadow: 0 1px 2px rgb(15 23 42 / .05);
 }
 :root[data-theme="dark"] {
