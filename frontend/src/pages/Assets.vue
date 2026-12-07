@@ -247,7 +247,8 @@ watch(() => route.fullPath, () => {
       <section v-for="group in sectorGroups" :key="group.id ?? 'sem-predio'" class="stack">
         <h2>{{ group.name }}</h2>
         <div class="sector-cards">
-          <article v-for="sector in group.sectors" :key="sector.id ?? 'sem-setor'" class="panel sector-card">
+          <article v-for="sector in group.sectors" :key="sector.id ?? 'sem-setor'" class="panel sector-card"
+            :class="{ 'sector-card-removable': canRemoveSector && sector.id !== null }">
             <RouterLink class="sector-card-link"
               :to="{ name: 'sector-assets', params: { setor: sector.id ?? 'sem-setor' }, query: { ...applied, setor_id: undefined } }">
               <span class="metric-icon"><Building2 :size="20" aria-hidden="true" /></span>
@@ -259,11 +260,11 @@ watch(() => route.fullPath, () => {
                 :to="{ name: 'create', query: { setor: String(sector.id) } }" :aria-label="'Cadastrar bem em ' + sector.nome">
                 <Plus :size="16" aria-hidden="true" /> Cadastrar bem
               </RouterLink>
-              <button v-if="canRemoveSector" type="button" class="button danger sector-delete sector-card-action" aria-haspopup="dialog"
-                :aria-label="'Excluir setor ' + sector.nome" title="Excluir setor" @click="confirmRemoval(sector)">
-                <Trash2 :size="17" aria-hidden="true" />
-              </button>
             </div>
+            <button v-if="canRemoveSector && sector.id !== null" type="button" class="button danger sector-delete sector-delete-corner"
+              aria-haspopup="dialog" :aria-label="'Excluir setor ' + sector.nome" title="Excluir setor" @click="confirmRemoval(sector)">
+              <Trash2 :size="14" aria-hidden="true" />
+            </button>
           </article>
         </div>
       </section>
@@ -293,4 +294,13 @@ watch(() => route.fullPath, () => {
 
 <style scoped>
 .sector-delete { inline-size: 44px; min-block-size: 44px; padding: 0; flex: 0 0 auto; }
+.sector-card-removable .sector-card-link { padding-inline-end: 34px; }
+.sector-delete-corner {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  z-index: 1;
+  inline-size: 30px;
+  min-block-size: 30px;
+}
 </style>
