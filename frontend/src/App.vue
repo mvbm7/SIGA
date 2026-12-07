@@ -99,7 +99,7 @@ async function logout() {
     <div class="workspace" :inert="mobile || undefined">
       <header class="topbar">
         <button ref="menuButton" class="icon-button mobile-menu" :aria-expanded="mobile" aria-controls="menu" aria-label="Abrir menu" @click="openMenu"><Menu :size="20" /></button>
-        <span class="topbar-title">SIGA</span>
+        <span class="topbar-title" :title="String(route.meta.title ?? '')">{{ route.meta.title }}</span>
         <div class="account">
           <button class="icon-button" :aria-label="theme.dark ? 'Ativar tema claro' : 'Ativar tema escuro'" @click="theme.toggle()"><Sun v-if="theme.dark" :size="19" /><Moon v-else :size="19" /></button>
 
