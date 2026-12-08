@@ -114,7 +114,7 @@ async function reload() {
 .preference-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  gap: 0 16px;
+  gap: 8px;
 }
 .preference-columns { display: grid; gap: 4px; max-inline-size: 28rem; margin-top: 8px; }
 .preference-columns li {
@@ -125,5 +125,44 @@ async function reload() {
 }
 .column-controls { display: flex; gap: 8px; }
 .column-controls .button { inline-size: 44px; min-block-size: 44px; padding: 0; }
-.audit-checkbox input { accent-color: var(--brand); }
+@media (forced-colors: none) {
+  .audit-checkbox {
+    padding: 6px 10px;
+    border-radius: var(--small-radius);
+  }
+  .preference-options .audit-checkbox {
+    border: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .audit-checkbox:has(input:checked) { background: var(--subtle); }
+  .preference-options .audit-checkbox:has(input:checked) {
+    border-color: color-mix(in srgb, var(--brand) 48%, var(--border));
+  }
+  .audit-checkbox input {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    block-size: 20px;
+    border-radius: 6px;
+    cursor: inherit;
+  }
+  .audit-checkbox input:checked {
+    background: var(--brand);
+    border-color: var(--brand);
+  }
+  .audit-checkbox input:checked::after {
+    content: '';
+    inline-size: 5px;
+    block-size: 10px;
+    border: solid var(--on-brand);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .audit-checkbox:has(input:disabled) { cursor: default; }
+  .audit-checkbox input:disabled { opacity: .7; }
+  @media (hover: hover) {
+    .audit-checkbox:hover:has(input:enabled) { box-shadow: inset 0 0 0 1px var(--brand); }
+  }
+}
 </style>
