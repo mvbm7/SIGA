@@ -132,7 +132,7 @@ onMounted(load)
     <template v-if="result">
       <p>Período de {{ labelDate(result.inicio) }} a {{ labelDate(result.fim) }} · horário de Fortaleza</p>
       <div class="cards">
-        <RouterLink v-for="metric in metrics" :key="metric.nome" class="panel metric overview-link"
+        <RouterLink v-for="metric in metrics" :key="metric.nome" class="panel metric overview-link profile-metric"
           :title="'Consultar eventos de ' + metric.nome.toLowerCase()"
           :to="{ name: 'profile', query: { aba: 'atividades', origem: metric.source, acao: metric.action || undefined,
             inicio: result.inicio, fim: result.fim, categoria_id: applied.categoria_id || undefined,
@@ -168,3 +168,19 @@ onMounted(load)
     </template>
   </section>
 </template>
+
+<style scoped>
+.profile-metric {
+  justify-content: space-between;
+}
+.profile-metric h3 {
+  min-inline-size: 0;
+}
+.profile-metric strong {
+  flex: 0 0 auto;
+  max-inline-size: 45%;
+  margin-block-start: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+</style>
