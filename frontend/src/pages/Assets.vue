@@ -24,6 +24,22 @@ const applied = ref({ ...filters.value, q: '' })
 const search = ref('')
 const order = ref('nome')
 const direction = ref('asc')
+let appliedOrder = 'nome'
+let appliedDirection = 'asc'
+const listQuery = computed(() => inSector.value
+  ? { ...Object.fromEntries(Object.entries(applied.value).filter(([, value]) => value)),
+    ordem: route.query.ordem, direcao: route.query.direcao }
+  : applied.value)
+async function searchAssets() {
+  if (loading.value) return
+  const next = { ...filters.value, q: search.value.trim(), ...(inSector.value ? {
+    ordem: order.value === 'nome' ? '' : order.value, direcao: direction.value === 'asc' ? '' : direction.value,
+  } : {}) }
+  const location = { name: inSector.value ? 'sector-assets' : 'assets', params: route.params,
+    query: Object.fromEntries(Object.entries(next).filter(([, value]) => value !== '')) }
+  if (router.resolve(location).fullPath === route.fullPath) await load(1, true)
+  else await router.push(location)
+}
 const page = ref(1)
 const sectors = ref<SectorSummary[]>([])
 const sectorGroups = computed(() => {
@@ -115,6 +131,8 @@ async function load(next = 1, apply = false) {
   const current = ++request
   const detail = inSector.value
   const sector = String(route.params.setor ?? '')
+  const sort = appliedOrder
+  const sortDirection = appliedDirection
   loading.value = true
   error.value = ''
   try {
@@ -130,7 +148,7 @@ async function load(next = 1, apply = false) {
       const data = await api<{ total: number; itens: Asset[] }>('/bens?' + query({
         ...args, setor_id: sector === 'sem-setor' ? '' : sector,
         sem_setor: String(sector === 'sem-setor'), agrupar_categoria: 'true',
-        ordem: order.value, direcao: direction.value, pagina: next,
+        ordem: sort, direcao: sortDirection, pagina: next,
       }))
       if (current === request) { result.value = data; page.value = next }
     } else {
@@ -157,7 +175,7 @@ async function sectorCreated(sector: Reference) {
   }
   for (const key of Object.keys(filters.value) as (keyof typeof filters.value)[]) filters.value[key] = ''
   search.value = ''
-  await load(1, true)
+  await searchAssets()
 }
 
 watch(() => route.fullPath, () => {
@@ -168,6 +186,11 @@ watch(() => route.fullPath, () => {
     const value = route.query[key]
     filters.value[key] = typeof value === 'string' ? value : ''
   }
+  const sort = route.query.ordem
+  order.value = typeof sort === 'string' && ['nome', 'numero_patrimonio', 'criado_em', 'valor_aquisicao'].includes(sort) ? sort : 'nome'
+  direction.value = route.query.direcao === 'desc' ? 'desc' : 'asc'
+  appliedOrder = order.value
+  appliedDirection = direction.value
   search.value = typeof route.query.q === 'string' ? route.query.q : ''
   void load(1, true)
 }, { immediate: true })
@@ -216,7 +239,7 @@ watch(() => route.fullPath, () => {
       </ul>
     </section>
   </template>
-  <form class="panel filter-panel" @submit.prevent="load(1, true)">
+  <form class="panel filter-panel" @submit.prevent="searchAssets">
     <div class="filter-grid">
       <label>Pesquisa<input v-model="search" maxlength="160" placeholder="Nome, patrimônio ou série"></label>
       <label v-if="inSector">Ordenar dentro da categoria por<select v-model="order"><option value="nome">Nome</option><option value="numero_patrimonio">Número patrimonial</option><option value="criado_em">Data de cadastro</option><option value="valor_aquisicao">Valor de aquisição</option></select></label>
@@ -226,7 +249,7 @@ watch(() => route.fullPath, () => {
     <button class="button secondary" :disabled="loading"><Search :size="17" /> Pesquisar</button>
   </form>
   <p v-if="removalNotice" class="notice" data-signal="success" role="status">{{ removalNotice }}</p>
-  <dialog ref="removalDialog" class="panel sector-removal" aria-labelledby="remove-sector-title" @cancel.prevent="closeRemoval">
+  <dialog ref="removalDialog" class="panel modal-panel sector-removal" aria-labelledby="remove-sector-title" @cancel.prevent="closeRemoval">
     <form v-if="selectedSector" class="stack" @submit.prevent="removeSector">
       <h2 id="remove-sector-title">Excluir {{ selectedSector.nome }}?</h2>
       <p v-if="removalBuilding">{{ removalBuilding }}</p>
@@ -277,12 +300,12 @@ watch(() => route.fullPath, () => {
       <div class="sector-blocks">
         <section v-for="block in categoryBlocks" :key="block.id ?? 'sem-categoria'" class="sector-block">
           <h2>{{ block.name }}</h2>
-          <div class="table-wrap"><table :aria-label="'Bens · ' + block.name">
+          <div class="table-wrap" tabindex="0" role="region" :aria-label="'Bens · ' + block.name"><table>
             <thead><tr><th scope="col">Patrimônio</th><th scope="col">Nome</th><th scope="col">Conservação</th><th scope="col">Valor de aquisição</th><th v-if="block.id === null" scope="col">Categoria</th></tr></thead>
             <tbody><tr v-for="asset in block.items" :key="asset.id">
-              <td>{{ asset.numero_patrimonio }}</td><td><RouterLink :to="{ name: 'detail', params: { id: asset.id } }">{{ asset.nome }}</RouterLink></td>
+              <td>{{ asset.numero_patrimonio }}</td><td><RouterLink :to="{ name: 'detail', params: { id: asset.id }, query: listQuery }">{{ asset.nome }}</RouterLink></td>
               <td>{{ asset.estado_conservacao ?? 'Não informado' }}</td><td>{{ money(asset.valor_aquisicao) }}</td>
-              <td v-if="block.id === null"><RouterLink :to="{ name: 'edit', params: { id: asset.id } }" :aria-label="'Categorizar ' + asset.nome">Categorizar bem</RouterLink></td>
+              <td v-if="block.id === null"><RouterLink :to="{ name: 'edit', params: { id: asset.id }, query: listQuery }" :aria-label="'Categorizar ' + asset.nome">Categorizar bem</RouterLink></td>
             </tr></tbody>
           </table></div>
         </section>

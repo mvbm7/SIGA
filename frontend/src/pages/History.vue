@@ -38,7 +38,7 @@ watch([() => route.query.bem, () => route.query.lote], () => load(), { immediate
   <p v-else-if="loading" class="panel empty" role="status">Carregando histórico…</p>
   <p v-else-if="!result?.itens.length" class="panel empty">Nenhuma alteração no período.</p>
   <section v-else class="panel">
-    <div class="table-wrap"><table><thead><tr><th scope="col">Patrimônio</th><th scope="col">Quem</th><th scope="col">Ação</th><th scope="col">Data e hora</th></tr></thead>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Alterações cadastrais"><table><thead><tr><th scope="col">Patrimônio</th><th scope="col">Quem</th><th scope="col">Ação</th><th scope="col">Data e hora</th></tr></thead>
       <tbody><tr v-for="item in result.itens" :key="item.id"><td><RouterLink :to="'/patrimonios/' + item.bem_id">{{ item.numero_patrimonio }}</RouterLink></td><td>{{ item.autor }}</td><td>{{ item.acao }}<details v-if="item.campos.length"><summary>Campos alterados</summary>{{ item.campos.map(field => field.replace(/_id$/, '').replaceAll('_', ' ')).join(', ') }}</details></td><td>{{ format.format(new Date(item.ocorrido_em)) }}</td></tr></tbody>
     </table></div>
     <div class="pagination"><button class="button secondary" :disabled="page === 1" @click="load(page - 1)">Anterior</button><span>Página {{ page }}</span><button class="button secondary" :disabled="page * 20 >= result.total" @click="load(page + 1)">Próxima</button></div>

@@ -15,20 +15,26 @@ const page = ref(1)
 const loading = ref(false)
 const uploading = ref(false)
 const error = ref('')
+const listError = ref('')
 const message = ref('')
 const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Fortaleza' })
 
+let listRequest = 0
 async function load(next = 1, apply = false) {
+  const current = ++listRequest
+  const requested = apply ? search.value.trim() : appliedSearch.value
   loading.value = true
-  error.value = ''
-  if (apply) appliedSearch.value = search.value
+  listError.value = ''
   try {
-    records.value = await api('/planilhas?' + query({ q: appliedSearch.value, pagina: next }))
+    const data = await api<typeof records.value>('/planilhas?' + query({ q: requested, pagina: next }))
+    if (current !== listRequest) return
+    appliedSearch.value = requested
+    records.value = data
     page.value = next
   } catch (issue) {
-    error.value = (issue as Error).message
+    if (current === listRequest) listError.value = (issue as Error).message
   } finally {
-    loading.value = false
+    if (current === listRequest) loading.value = false
   }
 }
 function choose(event: Event) {
@@ -82,8 +88,9 @@ onMounted(() => load())
       <button class="button secondary" :disabled="loading"><Search :size="17" aria-hidden="true" /> Buscar</button>
     </form>
     <p v-if="loading" class="empty" role="status">Carregando planilhas…</p>
-    <p v-else-if="!records.itens.length" class="empty">Nenhuma planilha encontrada.</p>
-    <div v-else class="table-wrap">
+    <p v-else-if="listError" class="error" role="alert">{{ listError }}</p>
+    <p v-else-if="!records.itens.length" class="empty">{{ appliedSearch ? 'Nenhuma planilha corresponde à busca.' : 'Nenhuma planilha enviada.' }}</p>
+    <div v-else class="table-wrap" tabindex="0" role="region" aria-label="Planilhas enviadas">
       <table><thead><tr><th scope="col">Processo</th><th scope="col">Arquivo</th><th scope="col">Enviado por</th><th scope="col">Data e hora</th><th scope="col">Download</th></tr></thead>
         <tbody><tr v-for="record in records.itens" :key="record.id">
           <td>{{ record.processo }}</td>

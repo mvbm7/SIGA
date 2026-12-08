@@ -86,6 +86,23 @@ describe('Interface SIGA', () => {
     expect(useTheme().dark).toBe(true)
   })
 
+  it('segue o tema do sistema quando ainda não há preferência local', () => {
+    const media = { matches: true, onchange: null as ((event: MediaQueryListEvent) => void) | null }
+    vi.stubGlobal('matchMedia', () => media)
+    try {
+      const theme = useTheme(createPinia())
+      theme.restoreLocal()
+      expect(document.documentElement.dataset.theme).toBe('dark')
+      media.onchange?.({ matches: false } as MediaQueryListEvent)
+      expect(document.documentElement.dataset.theme).toBe('light')
+      theme.toggle()
+      expect(media.onchange).toBeNull()
+      expect(localStorage.getItem('siga-theme')).toBe('dark')
+    } finally {
+      vi.stubGlobal('matchMedia', undefined)
+    }
+  })
+
   it('renderiza os indicadores vazios e apresenta falha da API', async () => {
     fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
       : url.endsWith('/referencias') ? answer(references) : answer(data))
@@ -645,4 +662,36 @@ it('fixa pelo alfinete e exclui a conversa somente após confirmar', async () =>
   } finally {
     wrapper.unmount()
   }
+})
+
+it('conserva o recorte aplicado na paginação e nos links das fichas', async () => {
+  fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
+    : url.endsWith('/referencias') ? answer(references)
+    : answer({ total: 22, itens: [{ id: 2, setor_id: 4, nome: 'Projetor', numero_patrimonio: '0002', valor_aquisicao: null }] }))
+  const { global, router } = await setup('/patrimonios/setor/4')
+  const wrapper = mount(Assets, { global })
+  await flushPromises()
+  await wrapper.get('input').setValue('Projetor')
+  await wrapper.findAll('select')[0].setValue('numero_patrimonio')
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({ q: 'Projetor', ordem: 'numero_patrimonio' })
+  expect(wrapper.get('a[href^="/patrimonios/2?"]').attributes('href')).toContain('q=Projetor')
+  await wrapper.findAll('select')[0].setValue('valor_aquisicao')
+  await wrapper.get('button[aria-label="Próxima página"]').trigger('click')
+  await flushPromises()
+  expect(fetchMock.mock.lastCall?.[0]).toContain('ordem=numero_patrimonio')
+  expect(fetchMock.mock.lastCall?.[0]).toContain('pagina=2')
+  wrapper.unmount()
+})
+
+it('não apresenta confirmação de cadastro baseada apenas na URL', async () => {
+  fetchMock.mockImplementation((url: string) => url.endsWith('/me') ? answer(user)
+    : url.endsWith('/referencias') ? answer(references) : answer({ id: 2, nome: 'Projetor', numero_patrimonio: '0002' }))
+  const { global } = await setup('/patrimonios/2?salvo=novo')
+  const wrapper = mount(AssetPage, { global })
+  await flushPromises()
+  expect(wrapper.text()).toContain('Projetor')
+  expect(wrapper.text()).not.toContain('Patrimônio cadastrado.')
+  wrapper.unmount()
 })

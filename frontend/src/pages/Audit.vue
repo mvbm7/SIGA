@@ -180,7 +180,7 @@ watch(() => route.query.sessao, value => {
   </div>
   <template v-else-if="current">
     <section class="panel stack"><h2 class="status-heading">{{ current.titulo }} <span class="status-chip" :data-signal="auditTones[current.status]">{{ labels[current.status] }}</span></h2>
-      <div class="table-wrap"><table><thead><tr><th scope="col">Bem</th><th scope="col">Resultado</th><th scope="col">Divergência e observação</th><th scope="col">Ação</th></tr></thead>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Bens em conferência"><table><thead><tr><th scope="col">Bem</th><th scope="col">Resultado</th><th scope="col">Divergência e observação</th><th scope="col">Ação</th></tr></thead>
         <tbody><tr v-for="item in current.itens" :key="item.bem_id"><td>{{ item.numero }} · {{ item.nome }}</td><td><span class="status-chip" :data-signal="auditTones[item.status]">{{ labels[item.status] }}</span></td><td>{{ [item.divergencia, item.observacao].filter(Boolean).join(' · ') }}</td>
           <td><button v-if="current.status === 'ABERTA'" class="button secondary" :disabled="busy" @click="edit(item)">Conferir</button></td></tr></tbody>
       </table></div>

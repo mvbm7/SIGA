@@ -176,7 +176,7 @@ onMounted(() => run(refresh))
       <ul v-if="shortages.length">
         <li v-for="item in shortages" :key="item.id">{{ nameOfGroup(item.id) }} · {{ item.disponiveis }} de {{ item.minimo }} disponíveis</li>
       </ul>
-      <div v-if="stock.bens.length" class="table-wrap" tabindex="0" aria-label="Bens em estoque">
+      <div v-if="stock.bens.length" class="table-wrap" tabindex="0" role="region" aria-label="Bens em estoque">
         <table>
           <thead><tr><th>Patrimônio</th><th>Bem</th><th>Depósito e grupo</th><th>Disponibilidade</th><th>Ação</th></tr></thead>
           <tbody>
@@ -334,7 +334,7 @@ onMounted(() => run(refresh))
   </template>
 
   <Teleport to="body">
-    <dialog v-if="action" ref="dialog" class="panel stock-dialog" aria-labelledby="stock-confirm" @cancel.prevent="!busy && closeDialog()">
+    <dialog v-if="action" ref="dialog" class="panel modal-panel" aria-labelledby="stock-confirm" @cancel.prevent="!busy && closeDialog()">
       <form class="stack" @submit.prevent="confirm">
         <h2 id="stock-confirm">{{ action.label }}</h2>
         <p v-if="error" role="alert" class="notice error">{{ error }}</p>
@@ -357,6 +357,4 @@ onMounted(() => run(refresh))
 .stock-list li { justify-content: space-between; padding: .75rem 0; border-bottom: 1px solid var(--border); }
 .stock-list li > div { min-width: 0; flex: 1 1 12rem; }
 .stock-list pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 15rem; overflow: auto; }
-.stock-dialog::backdrop { background: rgb(15 23 42 / 60%); }
-.stock-dialog { width: min(calc(100% - 2rem), 34rem); max-height: 90dvh; overflow: auto; color: inherit; }
 </style>

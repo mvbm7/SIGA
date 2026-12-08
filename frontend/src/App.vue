@@ -49,12 +49,15 @@ function handleWidth(event: MediaQueryListEvent) {
   if (event.matches) mobile.value = false
 }
 onMounted(() => {
-  wide = window.matchMedia('(min-width: 761px)')
+  wide = window.matchMedia('(min-width: 961px)')
   wide.addEventListener('change', handleWidth)
 })
 onUnmounted(() => wide?.removeEventListener('change', handleWidth))
 
 async function openMenu() {
+  searchPanel.value?.close()
+  inboxPanel.value?.close()
+  experiencePanel.value?.close()
   mobile.value = true
   await nextTick()
   closeButton.value?.focus()
@@ -80,7 +83,10 @@ function trapMenu(event: KeyboardEvent) {
   }
 }
 const error = ref('')
+const signingOut = ref(false)
 async function logout() {
+  if (signingOut.value) return
+  signingOut.value = true
   error.value = ''
   try {
     await session.signOut()
@@ -88,7 +94,7 @@ async function logout() {
     await router.replace('/entrar')
   } catch (issue) {
     error.value = (issue as Error).message
-  }
+  } finally { signingOut.value = false }
 }
 </script>
 
@@ -116,7 +122,7 @@ async function logout() {
         <RouterLink to="/analise" active-class="active" title="Análise inteligente" @click="closeMenu(true)"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
       </nav>
       <div class="sidebar-footer">
-        <button type="button" class="sidebar-account-link" aria-label="Sair" title="Sair" @click="logout">
+        <button type="button" class="sidebar-account-link" :aria-label="signingOut ? 'Saindo…' : 'Sair'" title="Sair" :disabled="signingOut" @click="logout">
           <LogOut :size="19" aria-hidden="true" /><span class="account-name">Sair</span>
         </button>
       </div>

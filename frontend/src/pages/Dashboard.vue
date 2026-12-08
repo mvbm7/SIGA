@@ -52,17 +52,20 @@ const distributions = computed(() => {
 })
 const loading = ref(true)
 const error = ref('')
+let fetching = false
 async function load() {
+  if (fetching) return
+  fetching = true
+  const requested = { ...filters.value }
   loading.value = true
   error.value = ''
   try {
     references.value ??= await api<References>('/referencias')
-    const requested = { ...filters.value }
     data.value = await api<Dashboard>('/dashboard?' + query(requested))
     applied.value = requested
   } catch (issue) {
     error.value = (issue as Error).message
-  } finally { loading.value = false }
+  } finally { loading.value = false; fetching = false }
 }
 const groups = [
   { key: 'categorias', field: 'categoria_id', title: 'Patrimônios por categoria', subtitle: 'Distribuição dos bens por classificação', kind: 'horizontal' },
@@ -195,7 +198,7 @@ onMounted(load)
     </div>
   </template>
   <Teleport to="body">
-    <dialog ref="dialog" class="panel report-dialog" aria-labelledby="report-detail-title" @close="afterClose">
+    <dialog ref="dialog" class="panel modal-panel report-dialog" aria-labelledby="report-detail-title" @close="afterClose">
       <div v-if="detail" class="stack">
         <header class="report-detail-header">
           <h2 id="report-detail-title">{{ detail.title }}</h2>
@@ -207,7 +210,7 @@ onMounted(load)
           <div v-for="[label, value] in detail.facts" :key="label"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
         </dl>
         <p v-if="detail.points && !detail.points.length">Sem dados para este recorte.</p>
-        <div v-else-if="detail.points" class="table-wrap" tabindex="0" aria-label="Dados detalhados">
+        <div v-else-if="detail.points" class="table-wrap" tabindex="0" role="region" aria-label="Dados detalhados">
           <table>
             <thead><tr><th scope="col">{{ detail.column ?? 'Grupo' }}</th><th scope="col">{{ detail.unit ?? 'Bens' }}</th>
               <th v-if="hasPercent" scope="col">Percentual</th></tr></thead>
@@ -231,11 +234,10 @@ onMounted(load)
 
 
 <style scoped>
-.report-dialog { width: min(calc(100% - 2rem), 46rem); max-height: 85dvh; margin: auto; overflow: auto; color: var(--ink); }
-.report-dialog::backdrop { background: rgb(15 23 42 / 68%); }
 .report-detail-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; }
 .report-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
 .report-facts div { border: 1px solid var(--border); border-radius: var(--small-radius); padding: .75rem; }
 .report-facts dt { color: var(--muted); }
 .report-facts dd { font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
+.report-dialog { --modal-width: 46rem; }
 </style>

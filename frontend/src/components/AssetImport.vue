@@ -144,7 +144,7 @@ async function send(mode: 'columns' | 'preview' | 'confirm') {
           <span v-else>{{ warning.numero }}</span>
         </li></ul>
       </div>
-      <div v-if="result.itens.length" class="table-wrap"><table><thead><tr><th scope="col">Linha</th><th scope="col">Patrimônio</th><th scope="col">Nome</th><th scope="col">Campos em branco</th></tr></thead>
+      <div v-if="result.itens.length" class="table-wrap" tabindex="0" role="region" aria-label="Prévia da importação"><table><thead><tr><th scope="col">Linha</th><th scope="col">Patrimônio</th><th scope="col">Nome</th><th scope="col">Campos em branco</th></tr></thead>
         <tbody><tr v-for="item in result.itens" :key="item.linha"><td>{{ item.linha }}</td><td>{{ item.numero }}</td><td>{{ item.nome }}</td><td>{{ item.campos_vazios }}</td></tr></tbody></table></div>
       <button class="button primary" type="button" :disabled="busy || !!result.erros.length" @click="send('confirm')">Confirmar importação</button>
     </template>

@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Archive, MessageSquare, Paperclip, Pin, Plus, Send, Sparkles, Square, Trash2 } from '@lucide/vue'
-import ChartPanel from '../components/ChartPanel.vue'
 import IntelligenceProposals from '../components/IntelligenceProposals.vue'
 import { api, query } from '../services/api'
 import { money, number } from '../services/format'
 
 interface Fact { rotulo: string; valor: number | string | null; unidade: string; destino?: string }
 interface FileInfo { id: string; nome: string; formato: string; tamanho: number; resumo: { nota?: string } }
+const ChartPanel = defineAsyncComponent(() => import('../components/ChartPanel.vue'))
+
 interface Conversation { id: string; titulo: string; fixada: boolean; arquivada: boolean; atualizada_em: string }
 interface Answer {
   texto: string; dados?: Fact[]; destaques?: Fact[]; escopo?: string[]; aviso?: string; modelo?: string
@@ -43,6 +44,8 @@ const deleting = ref(false)
 const changing = ref(false)
 const notice = ref('')
 const busy = ref(false)
+const listing = ref(true)
+const listError = ref('')
 const problem = ref('')
 const waiting = ref('')
 const preview = ref<Fact[]>([])
@@ -70,13 +73,21 @@ const payload = (value: object, method = 'POST') => ({ method, body: JSON.string
 
 async function list(next = 1) {
   const request = ++listRequest
-  const result = await api<{ itens: Conversation[]; mais: boolean }>('/analise/conversas?' + query({
-    q: search.value, arquivo: String(archived.value), pagina: next,
-  }))
-  if (request !== listRequest) return
-  conversations.value = next === 1 ? result.itens : [...conversations.value, ...result.itens]
-  page.value = next
-  more.value = result.mais
+  listing.value = true
+  listError.value = ''
+  try {
+    const result = await api<{ itens: Conversation[]; mais: boolean }>('/analise/conversas?' + query({
+      q: search.value, arquivo: String(archived.value), pagina: next,
+    }))
+    if (request !== listRequest) return
+    conversations.value = next === 1 ? result.itens : [...conversations.value, ...result.itens]
+    page.value = next
+    more.value = result.mais
+  } catch (issue) {
+    if (request === listRequest) listError.value = (issue as Error).message
+  } finally {
+    if (request === listRequest) listing.value = false
+  }
 }
 async function open(id: string, existing = false) {
   const request = ++conversationRequest
@@ -279,7 +290,10 @@ function points(answer: Answer) {
     .map(item => ({ nome: item.rotulo, total: Number(item.valor) }))
 }
 onBeforeUnmount(() => controller?.abort())
-onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/estado'); await list() }))
+onMounted(() => {
+  void run(async () => { state.value = await api<State>('/analise/chat/estado') })
+  void list()
+})
 </script>
 
 <template>
@@ -294,7 +308,9 @@ onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/
         <label class="audit-checkbox"><input v-model="archived" type="checkbox" @change="run(() => list())" /> Arquivadas</label>
         <button class="button secondary">Pesquisar</button>
       </form>
-      <p v-if="!grouped.length" class="muted">Nenhuma conversa neste recorte.</p>
+      <p v-if="listing" class="muted" role="status">Carregando conversas…</p>
+      <p v-else-if="listError" class="error" role="alert">{{ listError }}</p>
+      <p v-else-if="!grouped.length" class="muted">Nenhuma conversa neste recorte.</p>
       <section v-for="[label, entries] in grouped" :key="label" class="chat-conversation-group">
         <h2>{{ label }}</h2>
         <div v-for="entry in entries" :key="entry.id" class="chat-conversation-row">
@@ -307,7 +323,7 @@ onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/
             @click="saveConversation({ fixada: !entry.fixada }, entry.id)"><Pin :size="16" aria-hidden="true" /></button>
         </div>
       </section>
-      <button v-if="more" class="button secondary" @click="run(() => list(page + 1))">Mais conversas</button>
+      <button v-if="more" class="button secondary" :disabled="listing" @click="run(() => list(page + 1))">Mais conversas</button>
     </aside>
 
     <div class="stack chat-workspace">
@@ -344,7 +360,7 @@ onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/
               <h3>Destaques selecionados por {{ row.resposta.modelo }}</h3>
               <ul><li v-for="(fact, index) in row.resposta.destaques" :key="index">{{ fact.rotulo }} · {{ format(fact) }}</li></ul>
             </div>
-            <div v-if="row.resposta.dados?.length" class="table-wrap"><table>
+            <div v-if="row.resposta.dados?.length" class="table-wrap" tabindex="0" role="region" aria-label="Resultados da consulta"><table>
               <thead><tr><th scope="col">Indicador calculado pelo SIGA</th><th scope="col">Resultado</th></tr></thead>
               <tbody><tr v-for="(fact, index) in row.resposta.dados" :key="index">
                 <td><RouterLink v-if="fact.destino" :to="fact.destino">{{ fact.rotulo }}</RouterLink><template v-else>{{ fact.rotulo }}</template></td>
@@ -425,7 +441,7 @@ onMounted(() => run(async () => { state.value = await api<State>('/analise/chat/
         </div>
         <button v-else-if="!active" class="button primary" type="button" @click="run(startAndReset)">Criar conversa para propor uma tarefa</button>
       </form>
-      <IntelligenceProposals v-if="mode === 'tarefas' && active && !active.arquivada" :conversation="active.id" />
+      <IntelligenceProposals v-if="mode === 'tarefas' && active && !active.arquivada" :key="active.id" :conversation="active.id" />
       <p v-if="state?.provedor === 'gemini'" class="muted">{{ state.configurado
         ? 'Gemini configurado para homologação com dados fictícios. As consultas do SIGA são processadas localmente.'
         : 'Consultas locais disponíveis. Homologação do Gemini ainda sem configuração.' }}</p>

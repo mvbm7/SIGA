@@ -87,7 +87,7 @@ watch(() => [props.source, props.action, props.context, preferences.values.linha
           </li>
         </ul>
       </section>
-      <div v-if="view === 'tabela'" class="table-wrap"><table>
+      <div v-if="view === 'tabela'" class="table-wrap" tabindex="0" role="region" aria-label="Atividades da conta"><table>
         <thead><tr><th v-for="key in preferences.values.colunas" :key="key" scope="col">{{ activityColumns[key] }}</th><th scope="col">Detalhes</th></tr></thead>
         <tbody><tr v-for="event in data.itens" :key="event.origem + event.id">
           <td v-for="key in preferences.values.colunas" :key="key">

@@ -28,7 +28,7 @@ function cancelRequest() {
 }
 
 async function open() {
-  if (active.value || !dialog.value || dialog.value.open) return
+  if (active.value || !dialog.value || dialog.value.closest('[inert]') || dialog.value.open || document.querySelector('dialog[open]')) return
   emit('opened')
   active.value = true
   term.value = ''

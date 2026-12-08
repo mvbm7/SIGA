@@ -27,9 +27,14 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     if (response.status === 401 && generation === sessionGeneration && !path.startsWith('/auth/login')) {
       window.dispatchEvent(new Event('siga:expired'))
     }
-    throw new ApiError(response.status, typeof data.detail === 'string'
-      ? data.detail : data.detail?.mensagem ?? 'Não foi possível concluir a operação.', data.campos ?? [],
-      data.detail?.registro_id ?? undefined)
+    const detail = typeof data?.detail === 'string' ? data.detail : data?.detail?.mensagem
+    const message = response.status === 500 || (response.status >= 500 && !detail)
+      ? 'O serviço está indisponível. Tente novamente.'
+      : detail === 'Not Found' ? 'Recurso não encontrado.'
+      : detail === 'Method Not Allowed' ? 'Operação indisponível neste endereço.'
+        : detail || 'Não foi possível concluir a operação.'
+    throw new ApiError(response.status, message, data?.campos ?? [],
+      data?.detail?.registro_id ?? undefined)
   }
   return response.status === 204 ? undefined as T : response.json()
 }

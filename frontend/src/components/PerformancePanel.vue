@@ -179,7 +179,7 @@ const points = computed(() => Object.entries(store.profile?.contribuicoes ?? {})
       </select></label>
     </div>
     <p v-if="!rows.length">Nenhum lançamento no período.</p>
-    <div v-else class="table-wrap"><table><thead><tr>
+    <div v-else class="table-wrap" tabindex="0" role="region" aria-label="Contribuições registradas"><table><thead><tr>
       <th scope="col">Data</th><th scope="col">Contribuição</th><th scope="col">XP</th><th scope="col">Estado</th><th scope="col">Regra e motivo</th>
     </tr></thead><tbody><tr v-for="row in rows" :key="row.origem + row.id">
       <td>{{ date.format(new Date(row.ocorrido_em)) }}

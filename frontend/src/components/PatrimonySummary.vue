@@ -17,7 +17,7 @@ const emit = defineEmits<{ details: [metric: 'total' | 'value' | 'categories' | 
       <h2><button v-if="interactive" type="button" class="metric-details" aria-haspopup="dialog"
         @click="emit('details', 'total', $event)">Total de patrimônios</button><template v-else>Total de patrimônios</template></h2><strong>{{ number.format(data.total) }}</strong>
     </article>
-    <article class="panel metric" data-tone="teal">
+    <article class="panel metric metric-currency" data-tone="teal">
       <span class="metric-icon"><Banknote :size="20" aria-hidden="true" /></span>
       <h2><button v-if="interactive" type="button" class="metric-details" aria-haspopup="dialog"
         @click="emit('details', 'value', $event)">Valor de aquisição</button><template v-else>Valor de aquisição</template></h2><strong>{{ money(data.valor_aquisicao) }}</strong>
@@ -39,6 +39,8 @@ const emit = defineEmits<{ details: [metric: 'total' | 'value' | 'categories' | 
 
 <style scoped>
 .metric { position: relative; }
+.metric-currency { container-type: inline-size; }
+.metric-currency strong { font-size: clamp(16px, 11cqi, 26px); }
 .metric-details { color: inherit; font: inherit; background: transparent; border: 0; padding: 0; text-align: start; }
 .metric-details::after { content: ''; position: absolute; inset: 0; border-radius: var(--radius); }
 .metric-details:focus-visible::after { outline: 2px solid var(--brand); outline-offset: 3px; }

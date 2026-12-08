@@ -164,7 +164,7 @@ onMounted(() => run(() => load()))
       <section class="panel stack">
         <h2>Sessões ativas</h2>
         <p>O navegador e o sistema são estimados pelo dispositivo que acessou sua conta.</p>
-        <div class="table-wrap"><table>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Eventos de segurança"><table>
           <thead><tr><th scope="col">Dispositivo</th><th scope="col">Início</th><th scope="col">Atividade</th><th scope="col">Expiração</th><th scope="col">Ação</th></tr></thead>
           <tbody><tr v-for="item in state.sessoes" :key="item.id">
             <td>{{ item.dispositivo ?? 'Dispositivo desconhecido' }}{{ item.atual ? ' · Sessão atual' : '' }}<br><small>{{ item.id }}</small></td>

@@ -4,7 +4,7 @@ const system = () => window.matchMedia?.('(prefers-color-scheme: dark)')
 let media: MediaQueryList | undefined
 
 export const useTheme = defineStore('theme', {
-  state: () => ({ dark: localStorage.getItem('siga-theme') === 'dark' }),
+  state: () => ({ dark: (localStorage.getItem('siga-theme') ?? (system()?.matches ? 'dark' : 'light')) === 'dark' }),
   actions: {
     apply() { document.documentElement.dataset.theme = this.dark ? 'dark' : 'light' },
     stopAutomatic() { if (media) media.onchange = null },
@@ -16,9 +16,8 @@ export const useTheme = defineStore('theme', {
       this.apply()
     },
     restoreLocal() {
-      this.stopAutomatic()
-      this.dark = localStorage.getItem('siga-theme') === 'dark'
-      this.apply()
+      const saved = localStorage.getItem('siga-theme')
+      this.setMode(saved === 'dark' ? 'escuro' : saved === 'light' ? 'claro' : 'automatico')
     },
     toggle() {
       this.stopAutomatic()

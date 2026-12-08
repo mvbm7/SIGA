@@ -1,19 +1,20 @@
 import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
 import { useSession } from './stores/session'
-import Duplicates from './pages/Duplicates.vue'
-import Dashboard from './pages/Dashboard.vue'
-import Overview from './pages/Overview.vue'
-import ConquestAdmin from './pages/ConquestAdmin.vue'
 import { useConquests } from './stores/conquests'
-import Assets from './pages/Assets.vue'
-import AssetPage from './pages/AssetPage.vue'
 import Login from './pages/Login.vue'
-import AccountAccess from './pages/AccountAccess.vue'
-import History from './pages/History.vue'
-import Audit from './pages/Audit.vue'
-import Spreadsheets from './pages/Spreadsheets.vue'
-import UserRegistration from './pages/UserRegistration.vue'
-import Intelligence from './pages/Intelligence.vue'
+
+const Duplicates = () => import('./pages/Duplicates.vue')
+const Dashboard = () => import('./pages/Dashboard.vue')
+const Overview = () => import('./pages/Overview.vue')
+const ConquestAdmin = () => import('./pages/ConquestAdmin.vue')
+const Assets = () => import('./pages/Assets.vue')
+const AssetPage = () => import('./pages/AssetPage.vue')
+const AccountAccess = () => import('./pages/AccountAccess.vue')
+const History = () => import('./pages/History.vue')
+const Audit = () => import('./pages/Audit.vue')
+const Spreadsheets = () => import('./pages/Spreadsheets.vue')
+const UserRegistration = () => import('./pages/UserRegistration.vue')
+const Intelligence = () => import('./pages/Intelligence.vue')
 
 export function makeRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({

@@ -35,6 +35,10 @@ const referenceFields = ['categoria_id', 'predio_id', 'setor_id', 'sala_id'] as 
 const view = computed(() => route.name === 'detail')
 const create = computed(() => route.name === 'create')
 const spreadsheetMode = computed(() => create.value && route.query.modo === 'planilha')
+const listQuery = computed(() => Object.fromEntries(
+  ['q', 'categoria_id', 'setor_id', 'predio_id', 'estado_conservacao', 'ordem', 'direcao']
+    .filter(key => typeof route.query[key] === 'string').map(key => [key, route.query[key]]),
+))
 const title = computed(() => create.value ? 'Cadastro de bens' : view.value ? 'Ficha patrimonial' : 'Editar patrimônio')
 const initialSector = computed(() => {
   const sector = route.query.setor
@@ -43,6 +47,7 @@ const initialSector = computed(() => {
 const loading = ref(true)
 const saving = ref(false)
 const experience = ref(0)
+const saved = ref<{ id: number; message: string }>()
 const error = ref('')
 const invalid = ref<string[]>([])
 const conflictingId = ref<number>()
@@ -111,6 +116,7 @@ function display(key: keyof AssetInput) {
   return value
 }
 async function submit() {
+  if (saving.value || loading.value || !canWrite.value || view.value) return
   error.value = ''
   invalid.value = []
   conflictingId.value = undefined
@@ -136,7 +142,8 @@ async function submit() {
     })
     experience.value = result.xp_concedido ?? 0
     if (experience.value > 0 && session.user?.perfil === 'ESTAGIARIO') void conquests.load(true)
-    await router.push({ name: 'detail', params: { id: result.id }, query: { salvo: create.value ? 'novo' : 'edicao' } })
+    saved.value = { id: result.id, message: create.value ? 'Patrimônio cadastrado.' : 'Alterações salvas.' }
+    await router.push({ name: 'detail', params: { id: result.id }, query: listQuery.value })
   } catch (issue) {
     error.value = (issue as Error).message
     if (issue instanceof ApiError) {
@@ -148,9 +155,9 @@ async function submit() {
 </script>
 
 <template>
-  <RouterLink class="back-link" :to="record || initialSector ? { name: 'sector-assets', params: { setor: record ? record.setor_id ?? 'sem-setor' : initialSector } } : { name: 'assets' }"><ArrowLeft :size="16" /> {{ record || initialSector ? 'Voltar aos bens do setor' : 'Patrimônios' }}</RouterLink>
+  <RouterLink class="back-link" :to="record || initialSector ? { name: 'sector-assets', params: { setor: record ? record.setor_id ?? 'sem-setor' : initialSector }, query: listQuery } : { name: 'assets' }"><ArrowLeft :size="16" /> {{ record || initialSector ? 'Voltar aos bens do setor' : 'Patrimônios' }}</RouterLink>
   <div class="page-heading"><div><h1>{{ title }}</h1><p v-if="record">{{ record.numero_patrimonio }} · {{ record.nome }}</p></div>
-    <RouterLink v-if="view && canWrite && record" class="button primary" :to="'/patrimonios/' + record.id + '/editar'"><Pencil :size="17" /> Editar ficha</RouterLink>
+    <RouterLink v-if="view && canWrite && record" class="button primary" :to="{ name: 'edit', params: { id: record.id }, query: listQuery }"><Pencil :size="17" /> Editar ficha</RouterLink>
   </div>
   <nav v-if="create && references" class="actions mb-5" aria-label="Modo de cadastro">
     <RouterLink class="button" :class="spreadsheetMode ? 'secondary' : 'primary'" :aria-current="!spreadsheetMode ? 'page' : undefined"
@@ -158,8 +165,8 @@ async function submit() {
     <RouterLink class="button" :class="spreadsheetMode ? 'primary' : 'secondary'" :aria-current="spreadsheetMode ? 'page' : undefined"
       :to="{ name: 'create', query: { setor: initialSector || undefined, modo: 'planilha' } }">Importar planilha</RouterLink>
   </nav>
-  <p v-if="route.query.salvo" class="notice" data-signal="success" role="status">{{ route.query.salvo === 'novo' ? 'Patrimônio cadastrado.' : 'Alterações salvas.' }}</p>
-  <p v-if="route.query.salvo && experience > 0" class="notice" data-tone="gold" role="status">+{{ experience }} XP por contribuição validada.</p>
+  <p v-if="view && saved?.id === record?.id && saved" class="notice" data-signal="success" role="status">{{ saved.message }}</p>
+  <p v-if="view && saved?.id === record?.id && saved && experience > 0" class="notice" data-tone="gold" role="status">+{{ experience }} XP por contribuição validada.</p>
   <p v-if="error" class="error" role="alert">{{ error }}<span v-if="invalid.length"> {{ invalid.map(key => fields[key as keyof AssetInput] ?? key).join(', ') }}.</span></p>
   <RouterLink v-if="conflictingId" class="back-link" :to="{ name: 'detail', params: { id: conflictingId } }">Ver patrimônio já cadastrado</RouterLink>
   <ReferenceForm kind="categoria" v-if="route.name === 'edit' && record && record.categoria_id === null && !loading && session.user?.perfil === 'TITULAR'" @created="addCategory" />
@@ -181,7 +188,7 @@ async function submit() {
       <label>Valor de aquisição (R$)<input v-model="form.valor_aquisicao" inputmode="decimal" placeholder="0,00" :aria-invalid="invalid.includes('valor_aquisicao')"></label>
     </div>
     <DuplicateWarnings :data="form" :asset-id="record?.id" />
-    <div class="actions"><RouterLink class="button secondary" :to="record ? '/patrimonios/' + record.id : '/patrimonios'">Cancelar</RouterLink><button class="button primary" :disabled="saving"><Save :size="17" /> {{ saving ? 'Salvando…' : 'Salvar patrimônio' }}</button></div>
+    <div class="actions"><RouterLink class="button secondary" :to="record ? { name: 'detail', params: { id: record.id }, query: listQuery } : { name: 'assets' }">Cancelar</RouterLink><button class="button primary" :disabled="saving"><Save :size="17" /> {{ saving ? 'Salvando…' : 'Salvar patrimônio' }}</button></div>
   </form>
   <p v-else-if="!view && !error && !spreadsheetMode" class="panel empty">Escrita indisponível para este setor.</p>
   <div v-if="spreadsheetMode && references && !loading" class="mt-5"><AssetImport :references="references" :initial-sector="initialSector" /></div>

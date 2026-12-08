@@ -112,7 +112,7 @@ async function review() {
       <h2>Suspeita #{{ current.id }} · {{ statuses[current.status] }}</h2>
       <p>Confiança {{ confidence[current.confianca] }} · {{ format.format(new Date(current.identificada_em)) }}</p>
       <p>{{ current.motivos.join(' · ') }}</p>
-      <div class="table-wrap"><table>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Comparação de fichas"><table>
         <thead><tr><th scope="col">Campo</th><th v-for="bem in current.bens" :key="bem.id" scope="col">
           <RouterLink :to="{ name: 'detail', params: { id: bem.id } }">{{ bem.numero_patrimonio }}</RouterLink>
           · <RouterLink :to="{ name: 'edit', params: { id: bem.id } }">Editar</RouterLink>

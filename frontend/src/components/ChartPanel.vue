@@ -89,7 +89,7 @@ const chartOptions = computed<EChartsCoreOption>(() => {
 })
 
 function render() {
-  if (!element.value || !visible || (!chart && !props.points.length)) return
+  if (!element.value || !visible || !props.points.length) return
   chart ??= init(element.value, undefined, { renderer: 'svg' })
   chart.setOption(chartOptions.value, { notMerge: previousKind !== props.kind, replaceMerge: ['dataZoom'] })
   previousKind = props.kind
@@ -147,7 +147,7 @@ onBeforeUnmount(() => {
     <div ref="element" v-show="points.length" class="chart" role="img" :aria-label="title + (modalDetails ? '. Use o botão Detalhes para consultar a tabela.' : '. Valores disponíveis na tabela a seguir.')" />
     <details v-if="points.length && !modalDetails">
       <summary>Ver dados</summary>
-      <div class="table-wrap"><table>
+      <div class="table-wrap" tabindex="0" role="region" :aria-label="'Dados de ' + title"><table>
         <thead><tr><th scope="col">Grupo</th><th scope="col">Total</th><th v-if="points[0]?.percentual !== undefined" scope="col">Percentual</th></tr></thead>
         <tbody><tr v-for="(point, index) in points" :key="index"><td><slot name="group" :point="point">{{ point.nome }}</slot></td><td>{{ number.format(point.total) }}</td><td v-if="point.percentual !== undefined">{{ number.format(point.percentual) }}%</td></tr></tbody>
       </table></div>
