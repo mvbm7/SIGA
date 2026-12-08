@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { Award } from '@lucide/vue'
+import { number } from '../services/format'
 import { useConquests } from '../stores/conquests'
 import { useSession } from '../stores/session'
 
@@ -46,11 +47,11 @@ onUnmounted(() => {
 
 <template>
   <button v-if="state.profile?.participar" ref="trigger" class="button secondary xp-trigger" type="button"
-    :aria-expanded="open" :aria-controls="open ? 'siga-xp' : undefined" aria-label="Ver experiência"
+    :aria-expanded="open" :aria-controls="open ? 'siga-xp' : undefined" :aria-label="'Ver experiência: ' + number.format(state.profile.xp) + ' XP'"
     @click="toggle">
     <Award :size="17" aria-hidden="true" />
-    <span>Nível {{ state.profile.nivel }}</span><span class="xp-wide">{{ state.profile.xp }} XP</span>
-    <progress class="xp-wide" max="100" :value="state.profile.progresso" aria-label="Progresso de nível" />
+    <span class="xp-level">Nível {{ state.profile.nivel }}</span><span>{{ number.format(state.profile.xp) }} XP</span>
+    <progress class="xp-progress" max="100" :value="state.profile.progresso" aria-label="Progresso de nível" />
   </button>
   <section v-if="open && state.profile" id="siga-xp" ref="panel" tabindex="-1" class="panel stack inbox-panel"
     aria-labelledby="xp-heading" @keydown.esc.stop="close(true)">

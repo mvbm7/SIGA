@@ -348,8 +348,8 @@ tbody tr:focus-within { background: var(--subtle); }
   .global-search-trigger { flex: none; width: 44px; padding: 0; justify-content: center; }
   .global-search-trigger span, .global-search-trigger kbd { display: none; }
   .topbar .account { gap: 4px; }
-  .xp-trigger { inline-size: 44px; padding-inline: 0; }
-  .xp-trigger span { display: none; }
+  .xp-trigger { min-inline-size: 44px; }
+  .xp-trigger svg { display: none; }
 }
 
 .duplicate-monitor { margin-bottom: var(--section-gap); }
@@ -373,7 +373,7 @@ tbody tr:focus-within { background: var(--subtle); }
 .xp-trigger progress { width: 32px; height: 6px; }
 .performance-panel progress, .inbox-panel progress, .conquest-overview progress { accent-color: var(--brand); }
 @media (max-width: 960px) {
-  .xp-trigger .xp-wide { display: none; }
+  .xp-trigger :is(.xp-level, .xp-progress) { display: none; }
   .xp-trigger { font-size: 12px; }
 }
 
