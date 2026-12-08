@@ -18,7 +18,7 @@ interface Answer {
 interface Message { id: number; chave: string; pergunta: string; modo: string; estado: string; resposta: Answer | null; avaliacao: boolean | null }
 interface Details extends Conversation { mensagens: Message[]; anexos: FileInfo[]; anteriores: number | null }
 interface State { configurado: boolean; provedor: string; modelo: string | null; limite_anexo: number; ferramentas: { id: string; rotulo: string }[] }
-interface EventData { evento: string; mensagem?: Message; dados?: Fact[]; escopo?: string[] }
+interface EventData { evento: string; titulo?: string; mensagem?: Message; dados?: Fact[]; escopo?: string[] }
 const options = { automatico: 'Automático', consulta: 'Consulta ao SIGA', documentos: 'Análise de documentos',
   planilhas: 'Análise de planilhas', relatorios: 'Geração de relatórios', tarefas: 'Execução de tarefas' }
 const examples = [
@@ -168,6 +168,14 @@ async function readStream(response: Response, conversationId: string) {
   function process(line: string) {
     if (!line.trim()) return
     const event: EventData = JSON.parse(line)
+    if (event.titulo) {
+      if (active.value?.id === conversationId) {
+        active.value.titulo = event.titulo
+        title.value = event.titulo
+      }
+      const entry = conversations.value.find(row => row.id === conversationId)
+      if (entry) entry.titulo = event.titulo
+    }
     if (event.evento === 'consulta') {
       preview.value = event.dados ?? []
       waiting.value = 'Indicadores calculados. Finalizando resposta…'

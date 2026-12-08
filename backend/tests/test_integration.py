@@ -1242,7 +1242,9 @@ def test_chat_privado_mensagens_fontes_comparacao_e_privilegios(client, scenario
     assert client.post(root + "/mensagens", json=body).status_code == 200
     assert client.post(root + "/mensagens", json={**body, "pergunta": "Outra pergunta"}).status_code == 409
     assert client.put(root + f"/mensagens/{result['id']}/avaliacao", json={"util": True}).status_code == 200
-    assert len(client.get(root).json()["mensagens"]) == 1
+    conversation = client.get(root).json()
+    assert len(conversation["mensagens"]) == 1
+    assert conversation["titulo"] == "Conversa fictícia restrita"
     file_url = root + f"/mensagens/{events[-1]['mensagem']['id']}/artefato/csv"
     assert client.get(file_url).status_code == 200
 
@@ -1283,7 +1285,22 @@ def test_chat_privado_mensagens_fontes_comparacao_e_privilegios(client, scenario
         assert other.get(xlsx).status_code == 404
         assert other.get(root + "/anexos/" + identifier).status_code == 404
         assert other.delete(root).status_code == 404
-    second = client.post(base, json={"titulo": "Conversa mais recente"}).json()
+    second = client.post(base, json={}).json()
+    second_url = base + "/" + second["id"]
+    message_url = second_url + "/mensagens"
+    greeting = client.post(message_url, json={"chave": str(uuid4()), "pergunta": "Olá, tudo bem?"})
+    assert greeting.status_code == 200
+    assert client.get(second_url).json()["titulo"] == "Nova conversa"
+    request = {"chave": str(uuid4()), "pergunta": "Olá!\nQual é o total de patrimônios por setor?"}
+    titled = client.post(message_url, json=request)
+    assert titled.status_code == 200
+    assert json.loads(titled.text.splitlines()[0])["titulo"] == "Total de patrimônios por setor"
+    assert client.get(second_url).json()["titulo"] == "Total de patrimônios por setor"
+    assert client.put(second_url, json={"titulo": "Inventário por setor"}).status_code == 200
+    replay = client.post(message_url, json=request)
+    assert json.loads(replay.text)["titulo"] == "Inventário por setor"
+    assert client.post(message_url, json={"chave": str(uuid4()), "pergunta": "Mostre o estoque"}).status_code == 200
+    assert client.get(second_url).json()["titulo"] == "Inventário por setor"
     assert client.put(root, json={"fixada": True}).status_code == 200
     assert client.get(base).json()["itens"][0]["id"] == created.json()["id"]
     assert client.delete(root).status_code == 204

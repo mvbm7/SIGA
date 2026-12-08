@@ -36,12 +36,13 @@ router = APIRouter(prefix="/analise")
 Origin = Depends(require_origin)
 NO_CACHE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 REGCONFIG = literal_column("'portuguese'::regconfig")
+DEFAULT_TITLE = "Nova conversa"
 Mode = Literal["automatico", "consulta", "documentos", "planilhas", "relatorios", "tarefas"]
 
 
 class NewConversation(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    titulo: ShortText = "Nova conversa"
+    titulo: ShortText = DEFAULT_TITLE
 
 
 class ConversationEdit(BaseModel):
@@ -396,6 +397,33 @@ def answer(db, user, conversation_id, body):
     return result, facts
 
 
+def suggested_title(body):
+    context = " ".join(body.pergunta.split())
+    context = re.sub(r"^(?:(?:olá|oi|bom dia|boa tarde|boa noite|por favor)\b[\s,.!?:-]*)+",
+                     "", context, flags=re.IGNORECASE)
+    context = re.sub(
+        r"^(?:qual (?:é )?o |quais (?:são )?(?:os |as )?|(?:mostre|liste|exiba|busque|procure) (?:me )?)",
+        "", context, flags=re.IGNORECASE,
+    ).strip(" .!?;:,-")
+    label = {
+        "documentos": "Análise de documentos", "planilhas": "Análise de planilhas",
+        "relatorios": "Relatórios patrimoniais", "tarefas": "Tarefa assistida",
+    }.get(body.modo)
+    if label is None and body.modo == "automatico" and body.anexos:
+        label = "Análise de documentos"
+    if label is None and body.consulta:
+        label = TOOLS[body.consulta.ferramenta][0]
+        context = body.consulta.termo or context
+    if normalize(context) in {"", "ola", "oi", "tudo bem", "como voce esta", "obrigado", "obrigada"}:
+        return label
+    context = context[0].upper() + context[1:]
+    title = context if label is None else f"{label} · {context}"
+    if len(title) <= 80:
+        return title
+    shortened, _, _ = title[:80].rpartition(" ")
+    return (shortened if len(shortened) >= 60 else title[:79]) + "…"
+
+
 def begin_turn(db, user, conversation_id, body):
     db.execute(select(func.pg_advisory_xact_lock(73120958, user.id)))
     conversation = own_conversation(db, user.id, conversation_id, lock=True)
@@ -406,7 +434,7 @@ def begin_turn(db, user, conversation_id, body):
     if existing:
         if existing.solicitacao != signature:
             raise HTTPException(409, "A chave já foi usada em outra mensagem.")
-        return message_view(existing), False
+        return message_view(existing), False, conversation.titulo
     for identifier in body.anexos:
         validate_attachment(db, conversation_id, identifier)
     active = db.scalar(select(Turn).where(Turn.conversa_id == conversation_id, Turn.estado == "PROCESSANDO"))
@@ -423,14 +451,15 @@ def begin_turn(db, user, conversation_id, body):
         raise HTTPException(429, "Limite local de mensagens por minuto alcançado.")
     row = Turn(conversa_id=conversation_id, chave=body.chave, pergunta=body.pergunta, modo=body.modo,
                solicitacao=signature, estado="PROCESSANDO", resposta=None)
-    if conversation.titulo == "Nova conversa":
-        conversation.titulo = body.pergunta.splitlines()[0][:100]
+    if conversation.titulo == DEFAULT_TITLE:
+        conversation.titulo = suggested_title(body) or DEFAULT_TITLE
     conversation.atualizada_em = instant
     db.add(row)
     db.flush()
     view = message_view(row)
+    title = conversation.titulo
     db.commit()
-    return view, True
+    return view, True, title
 
 
 def prepare(user_id, conversation_id, body):
@@ -464,15 +493,15 @@ def line(event, **fields):
 @router.post("/conversas/{conversation_id}/mensagens", dependencies=[Origin])
 async def send(conversation_id: UUID, body: ChatInput, db: DB, user: CurrentUser):
     user_id = user.id
-    message, created = await run_in_threadpool(begin_turn, db, user, conversation_id, body)
+    message, created, title = await run_in_threadpool(begin_turn, db, user, conversation_id, body)
     db.close()
 
     async def stream():
         if not created:
-            yield line("mensagem", mensagem=message)
+            yield line("mensagem", mensagem=message, titulo=title)
             return
         try:
-            yield line("processando", chave=message["chave"])
+            yield line("processando", chave=message["chave"], titulo=title)
             result, facts = await run_in_threadpool(prepare, user_id, conversation_id, body)
             if facts:
                 yield line("consulta", dados=result["dados"], escopo=result["escopo"])

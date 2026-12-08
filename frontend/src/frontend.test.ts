@@ -468,7 +468,7 @@ it('apresenta indicadores do chatbot sem provedor externo', async () => {
     if (url.endsWith('/chat/estado')) return answer({ configurado: false, modelo: null, provedor: 'local', ferramentas: [] })
     if (url.includes('/conversas?')) return answer({ itens: [], mais: false })
     if (url.endsWith('/mensagens')) return Promise.resolve(new Response(JSON.stringify({
-      evento: 'mensagem', mensagem: { id: 1, pergunta: 'Qual é o total de patrimônios?', estado: 'CONCLUIDA',
+      evento: 'mensagem', titulo: 'Total de patrimônios', mensagem: { id: 1, pergunta: 'Qual é o total de patrimônios?', estado: 'CONCLUIDA',
         resposta: { texto: 'Indicadores calculados pelo SIGA.', dados: [{ rotulo: 'Total de patrimônios', valor: 51, unidade: 'bens' }] } },
     }) + '\n'))
     return answer(conversation)
@@ -481,6 +481,7 @@ it('apresenta indicadores do chatbot sem provedor externo', async () => {
   await wrapper.get('form[aria-label="Enviar mensagem"]').trigger('submit')
   await flushPromises()
   expect(wrapper.get('table').text()).toContain('51 bens')
+  expect(wrapper.get('h2').text()).toBe('Total de patrimônios')
   wrapper.unmount()
 })
 
