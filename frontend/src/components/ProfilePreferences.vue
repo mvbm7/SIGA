@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { ArrowDown, ArrowUp } from '@lucide/vue'
 import { activityColumns, favoriteModules, profileCharts, preferenceDefaults, useProfilePreferences, type ProfilePreferences } from '../stores/profilePreferences'
 import { useSession } from '../stores/session'
 const preferences = useProfilePreferences()
@@ -11,14 +12,20 @@ const notice = ref('')
 const modules = Object.entries(favoriteModules).filter(([path]) => path !== '/auditoria' || session.user?.perfil === 'TITULAR')
 watch(() => preferences.values, value => { draft.value = JSON.parse(JSON.stringify(value)) }, { immediate: true })
 
+const columnOrder = computed(() => [
+  ...draft.value.colunas,
+  ...(Object.keys(activityColumns) as (keyof typeof activityColumns)[]).filter(key => !draft.value.colunas.includes(key)),
+])
+
 function moveColumn(index: number, step: number) {
   const columns = [...draft.value.colunas]
   const target = index + step
-  if (target < 0 || target >= columns.length) return
+  if (index < 0 || target < 0 || target >= columns.length) return
   ;[columns[index], columns[target]] = [columns[target], columns[index]]
   draft.value.colunas = columns
 }
 async function save(reset = false) {
+  if (busy.value) return
   busy.value = true
   error.value = notice.value = ''
   try { await preferences.save(reset ? preferenceDefaults() : draft.value); notice.value = reset ? 'Preferências restauradas.' : 'Preferências salvas.' }
@@ -33,7 +40,7 @@ async function reload() {
 </script>
 
 <template>
-  <form class="panel stack" @submit.prevent="save()">
+  <form class="panel stack preferences-form" @submit.prevent="save()">
     <h2>Aparência e navegação</h2>
     <div class="form-grid">
       <label>Tema<select v-model="draft.tema"><option value="automatico">Automático</option><option value="claro">Claro</option><option value="escuro">Escuro</option></select></label>
@@ -42,30 +49,48 @@ async function reload() {
       <label>Registros por página em Atividades<select v-model="draft.linhas"><option v-for="size in [10,20,50]" :key="size" :value="size">{{ size }}</option></select></label>
       <label>Ordem em Atividades<select v-model="draft.ordem"><option value="recentes">Mais recentes</option><option value="antigas">Mais antigas</option></select></label>
     </div>
-    <label class="audit-checkbox"><input v-model="draft.reduzir_movimento" type="checkbox"> Reduzir animações</label>
-    <label class="audit-checkbox"><input v-model="draft.menu_recolhido" type="checkbox"> Iniciar com menu lateral recolhido</label>
-    <label class="audit-checkbox"><input v-model="draft.legenda" type="checkbox"> Mostrar legendas dos gráficos</label>
-    <fieldset class="stack"><legend>Módulos favoritos</legend>
-      <label v-for="[path, label] in modules" :key="path" class="audit-checkbox"><input v-model="draft.favoritos" type="checkbox" :value="path"> {{ label }}</label>
+    <div class="preference-options">
+      <label class="audit-checkbox"><input v-model="draft.reduzir_movimento" type="checkbox"> Reduzir animações</label>
+      <label class="audit-checkbox"><input v-model="draft.menu_recolhido" type="checkbox"> Iniciar com menu lateral recolhido</label>
+      <label class="audit-checkbox"><input v-model="draft.legenda" type="checkbox"> Mostrar legendas dos gráficos</label>
+    </div>
+    <fieldset class="preference-group"><legend>Módulos favoritos</legend>
+      <div class="preference-options">
+        <label v-for="[path, label] in modules" :key="path" class="audit-checkbox"><input v-model="draft.favoritos" type="checkbox" :value="path"> {{ label }}</label>
+      </div>
     </fieldset>
-    <fieldset class="stack"><legend>Colunas da tabela de atividades</legend>
-      <label v-for="(label, key) in activityColumns" :key="key" class="audit-checkbox">
-        <input v-model="draft.colunas" type="checkbox" :value="key" :disabled="draft.colunas.length === 1 && draft.colunas.includes(key)"> {{ label }}
-      </label>
-      <ol class="stack"><li v-for="(key, index) in draft.colunas" :key="key" class="actions">
-        <span>{{ activityColumns[key] }}</span>
-        <button type="button" class="button secondary" :disabled="index === 0" :aria-label="'Mover ' + activityColumns[key] + ' para cima'" @click="moveColumn(index, -1)">Subir</button>
-        <button type="button" class="button secondary" :disabled="index === draft.colunas.length - 1" :aria-label="'Mover ' + activityColumns[key] + ' para baixo'" @click="moveColumn(index, 1)">Descer</button>
-      </li></ol>
+    <fieldset class="preference-group"><legend>Colunas da tabela de atividades</legend>
+      <p class="muted">Selecione as colunas visíveis e use as setas para mudar a ordem.</p>
+      <ul class="preference-columns">
+        <li v-for="(key, index) in columnOrder" :key="key">
+          <label class="audit-checkbox">
+            <input v-model="draft.colunas" type="checkbox" :value="key" :disabled="draft.colunas.length === 1 && index === 0">
+            {{ activityColumns[key] }}
+          </label>
+          <div v-if="index < draft.colunas.length" class="column-controls">
+            <button type="button" class="button secondary" :disabled="index === 0"
+              :aria-label="'Mover ' + activityColumns[key] + ' para cima'" title="Subir" @click="moveColumn(index, -1)">
+              <ArrowUp :size="16" aria-hidden="true" />
+            </button>
+            <button type="button" class="button secondary" :disabled="index === draft.colunas.length - 1"
+              :aria-label="'Mover ' + activityColumns[key] + ' para baixo'" title="Descer" @click="moveColumn(index, 1)">
+              <ArrowDown :size="16" aria-hidden="true" />
+            </button>
+          </div>
+        </li>
+      </ul>
     </fieldset>
-    <fieldset class="stack"><legend>Gráficos favoritos do perfil</legend>
-      <label v-for="(label, key) in profileCharts" :key="key" class="audit-checkbox">
-        <input v-model="draft.graficos" type="checkbox" :value="key"> {{ label }}
-      </label>
+    <fieldset class="preference-group"><legend>Gráficos favoritos do perfil</legend>
+      <div class="preference-options">
+        <label v-for="(label, key) in profileCharts" :key="key" class="audit-checkbox">
+          <input v-model="draft.graficos" type="checkbox" :value="key"> {{ label }}
+        </label>
+      </div>
     </fieldset>
-    <h2>Notificações</h2>
-    <label class="audit-checkbox"><input v-model="draft.avisos_estoque" type="checkbox"> Receber avisos informativos de estoque</label>
-    <p>Alertas de segurança e pendências operacionais permanecem disponíveis.</p>
+    <fieldset class="preference-group"><legend>Notificações</legend>
+      <label class="audit-checkbox"><input v-model="draft.avisos_estoque" type="checkbox"> Receber avisos informativos de estoque</label>
+      <p class="muted">Alertas de segurança e pendências operacionais permanecem disponíveis.</p>
+    </fieldset>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     <div class="actions">
@@ -75,3 +100,30 @@ async function reload() {
     </div>
   </form>
 </template>
+
+
+<style scoped>
+.preferences-form { max-inline-size: 64rem; }
+.preference-group {
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--small-radius);
+  padding: 8px 16px 12px;
+}
+.preference-group legend { padding-inline: 4px; font-weight: 650; }
+.preference-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0 16px;
+}
+.preference-columns { display: grid; gap: 4px; max-inline-size: 28rem; margin-top: 8px; }
+.preference-columns li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.column-controls { display: flex; gap: 8px; }
+.column-controls .button { inline-size: 44px; min-block-size: 44px; padding: 0; }
+.audit-checkbox input { accent-color: var(--brand); }
+</style>
