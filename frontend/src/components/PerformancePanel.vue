@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Medal } from '@lucide/vue'
+import { Medal, LockKeyhole } from '@lucide/vue'
 import { useRoute } from 'vue-router'
 import ChartPanel from './ChartPanel.vue'
 import { api, query } from '../services/api'
+import { number } from '../services/format'
 import { useProfilePreferences } from '../stores/profilePreferences'
 import { useConquests } from '../stores/conquests'
 
@@ -12,6 +13,13 @@ interface Ranking { posicao: number | null; xp_proprio: number | null; inicio: s
 interface Goal { id: number; titulo: string; descricao: string; status: string; fim: string; objetivo: number; progresso: number; minha_contribuicao: number; recompensa: number; tipo: string; minimo: number; coletivo: boolean }
 interface Entry { bem_id?: number; validado_em?: string; id: number; tipo: string; xp: number; ocorrido_em: string; regra: string; motivo: string | null; status: string; origem: string; contribuicao_id: number | null }
 const kinds: Record<string, string> = { CADASTRO: 'Cadastro completo', COMPLEMENTACAO: 'Ficha complementada', RECOMPENSA: 'Meta ou desafio' }
+const contributionStatus: Record<string, { label: string; tone: string }> = {
+  VALIDADA: { label: 'Validada', tone: 'success' },
+  PENDENTE: { label: 'Pendente', tone: 'warning' },
+  REJEITADA: { label: 'Rejeitada', tone: 'danger' },
+  INVALIDADA: { label: 'Invalidada', tone: 'danger' },
+}
+const rankingPeriods = [['semanal', 'Semanal'], ['mensal', 'Mensal'], ['geral', 'Geral']] as const
 const store = useConquests()
 const profilePrefs = useProfilePreferences()
 const route = useRoute()
@@ -110,33 +118,74 @@ const points = computed(() => Object.entries(store.profile?.contribuicoes ?? {})
 <template>
   <section v-if="store.active && store.profile" class="panel stack performance-panel" aria-labelledby="performance-heading">
     <h2 id="performance-heading" ref="heading" tabindex="-1">Meu desempenho</h2>
-    <form class="stack" @submit.prevent="save">
-      <label><input v-model="prefs.participar" type="checkbox"> Participar do programa Conquistas</label>
-      <label><input v-model="prefs.ranking" type="checkbox" :disabled="!prefs.participar"> Mostrar meu nome no ranking</label>
-      <label><input v-model="prefs.avisos" type="checkbox"> Receber avisos de conquistas e desafios</label>
-      <div><button type="submit" class="button secondary" :disabled="busy">Salvar preferências</button></div>
-    </form>
+    <div class="level-summary" data-signal="info">
+      <div class="level-heading">
+        <span class="status-chip" :key="store.profile.nivel">Nível {{ number.format(store.profile.nivel) }}</span>
+        <h3>{{ store.profile.titulo }}</h3>
+      </div>
+      <progress class="xp-meter" :value="store.profile.progresso" max="100" aria-label="Progresso do nível" />
+      <p class="muted">{{ store.profile.proximo === null ? 'Nível máximo' : number.format(store.profile.faltam) + ' XP para o próximo nível' }}</p>
+    </div>
+
+    <dl class="performance-stats">
+      <div data-signal="success" :key="'validos-' + store.profile.xp">
+        <dt>XP válidos</dt><dd>{{ number.format(store.profile.xp) }}</dd>
+      </div>
+      <div data-signal="info" :key="'semana-' + store.profile.xp_semanal">
+        <dt>XP na semana</dt><dd>{{ number.format(store.profile.xp_semanal) }}</dd>
+      </div>
+      <div data-signal="info" :key="'mes-' + store.profile.xp_mensal">
+        <dt>XP no mês</dt><dd>{{ number.format(store.profile.xp_mensal) }}</dd>
+      </div>
+      <div :data-signal="store.profile.pendentes ? 'warning' : undefined" :key="'pendentes-' + store.profile.xp_pendente">
+        <dt>XP pendentes</dt><dd>{{ number.format(store.profile.xp_pendente) }}</dd>
+        <dd class="muted">{{ number.format(store.profile.pendentes) }} {{ store.profile.pendentes === 1 ? 'contribuição' : 'contribuições' }}</dd>
+      </div>
+    </dl>
+
+    <div class="performance-positions">
+      <h3>Posições no ranking</h3>
+      <dl>
+        <div v-for="[key, label] in rankingPeriods" :key="key">
+          <dt>{{ label }}</dt><dd>{{ store.profile.posicoes[key] == null ? '—' : number.format(store.profile.posicoes[key]) + 'º' }}</dd>
+        </div>
+      </dl>
+    </div>
+
+    <details :open="!store.profile.participar" class="participation-settings">
+      <summary>Preferências de Conquistas</summary>
+      <form class="stack" @submit.prevent="save">
+        <label><input v-model="prefs.participar" type="checkbox"> Participar do programa Conquistas</label>
+        <label><input v-model="prefs.ranking" type="checkbox" :disabled="!prefs.participar"> Mostrar meu nome no ranking</label>
+        <label><input v-model="prefs.avisos" type="checkbox"> Receber avisos de conquistas e desafios</label>
+        <div><button type="submit" class="button secondary" :disabled="busy">Salvar preferências</button></div>
+      </form>
+    </details>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="saved" role="status">Preferências salvas.</p>
-    <p>Nível {{ store.profile.nivel }} · {{ store.profile.titulo }} · {{ store.profile.xp }} XP válidos</p>
-    <progress class="xp-meter" :value="store.profile.progresso" max="100" aria-label="Progresso do nível" />
-    <p>{{ store.profile.proximo === null ? 'Nível máximo' : store.profile.faltam + ' XP para o próximo nível' }} · {{ store.profile.pendentes }} contribuições pendentes</p>
-    <p>Posição semanal {{ store.profile.posicoes.semanal ?? '—' }} · Mensal {{ store.profile.posicoes.mensal ?? '—' }} · Geral {{ store.profile.posicoes.geral ?? '—' }}</p>
-    <p>{{ store.profile.xp_semanal }} XP na semana · {{ store.profile.xp_mensal }} XP no mês · {{ store.profile.xp_pendente }} XP pendentes</p>
     <h3 v-if="gallery">Conquistas</h3>
     <div v-if="gallery" class="form-grid">
       <label>Estado da medalha<select v-model="badgeFilter"><option value="">Todas</option><option value="obtidas">Obtidas</option><option value="bloqueadas">Bloqueadas</option></select></label>
       <label>Categoria da medalha<select v-model="badgeKind"><option value="">Todas</option><option v-for="(label, key) in kinds" :key="key" :value="key">{{ label }}</option></select></label>
     </div>
     <p v-if="gallery && !badges.length">Nenhuma medalha nesta seleção.</p>
-    <ul v-if="gallery && badges.length" class="stack">
-      <li v-for="badge in badges" :key="badge.codigo">
-        <Medal :size="18" aria-hidden="true" /> <strong>{{ badge.nome }}</strong> · {{ badge.progresso }} de {{ badge.meta }} · {{ kinds[badge.tipo] }}
-        <small>{{ badge.desbloqueada_em ? 'Desbloqueada em ' + date.format(new Date(badge.desbloqueada_em)) : 'Ainda bloqueada' }}</small>
-        <button v-if="gallery && badge.desbloqueada_em" type="button" class="button secondary"
-          :aria-pressed="profilePrefs.values.medalhas.includes(badge.codigo)"
-          :disabled="busy || (profilePrefs.values.medalhas.length >= 3 && !profilePrefs.values.medalhas.includes(badge.codigo))"
-          @click="featureBadge(badge.codigo)">{{ profilePrefs.values.medalhas.includes(badge.codigo) ? 'Remover destaque' : 'Destacar no perfil' }}</button>
+    <ul v-if="gallery && badges.length" class="badge-grid">
+      <li v-for="badge in badges" :key="badge.codigo" class="badge-card" :data-tone="badge.desbloqueada_em ? 'gold' : undefined">
+        <div class="badge-heading">
+          <component :is="badge.desbloqueada_em ? Medal : LockKeyhole" :size="18" aria-hidden="true" />
+          <strong>{{ badge.nome }}</strong>
+        </div>
+        <p>{{ number.format(badge.progresso) }} de {{ number.format(badge.meta) }} · {{ kinds[badge.tipo] }}</p>
+        <small v-if="badge.desbloqueada_em" :key="badge.desbloqueada_em" class="status-chip xp-state" data-tone="gold">
+          Desbloqueada em {{ date.format(new Date(badge.desbloqueada_em)) }}
+        </small>
+        <small v-else class="muted">Ainda bloqueada</small>
+        <div v-if="badge.desbloqueada_em">
+          <button type="button" class="button secondary"
+            :aria-pressed="profilePrefs.values.medalhas.includes(badge.codigo)"
+            :disabled="busy || (profilePrefs.values.medalhas.length >= 3 && !profilePrefs.values.medalhas.includes(badge.codigo))"
+            @click="featureBadge(badge.codigo)">{{ profilePrefs.values.medalhas.includes(badge.codigo) ? 'Remover destaque' : 'Destacar no perfil' }}</button>
+        </div>
       </li>
     </ul>
     <ChartPanel v-if="!gallery && points.length" title="Contribuições validadas" subtitle="Atividades que geraram experiência"
@@ -175,7 +224,7 @@ const points = computed(() => Object.entries(store.profile?.contribuicoes ?? {})
     <div class="form-grid">
       <label>Desde<input v-model="from" type="date"></label><label>Até<input v-model="to" type="date"></label>
       <label>Situação<select v-model="statusFilter"><option value="">Todas</option>
-        <option v-for="status in ['VALIDADA','PENDENTE','REJEITADA','INVALIDADA']" :key="status" :value="status">{{ status.toLowerCase() }}</option>
+        <option v-for="status in ['VALIDADA','PENDENTE','REJEITADA','INVALIDADA']" :key="status" :value="status">{{ contributionStatus[status].label }}</option>
       </select></label>
     </div>
     <p v-if="!rows.length">Nenhum lançamento no período.</p>
@@ -186,7 +235,8 @@ const points = computed(() => Object.entries(store.profile?.contribuicoes ?? {})
         <small v-if="row.validado_em"> · Validada em {{ date.format(new Date(row.validado_em)) }}</small></td>
       <td>{{ kinds[row.tipo] ?? row.tipo }}<small v-if="row.xp < 0"> · Estorno</small>
         <RouterLink v-if="row.bem_id" :to="{ name: 'detail', params: { id: row.bem_id } }"> · Bem #{{ row.bem_id }}</RouterLink></td>
-      <td>{{ row.xp }}</td><td>{{ { VALIDADA: 'Validada', INVALIDADA: 'Invalidada', REJEITADA: 'Rejeitada', PENDENTE: 'Pendente' }[row.status] }}
+      <td>{{ number.format(row.xp) }}</td><td>
+        <span :key="row.status" class="status-chip xp-state" :data-signal="contributionStatus[row.status]?.tone">{{ contributionStatus[row.status]?.label ?? row.status }}</span>
         <small v-if="row.contribuicao_id"> · #{{ row.contribuicao_id }}</small></td><td>{{ row.regra }}<small v-if="row.motivo"> · {{ row.motivo }}</small></td>
     </tr></tbody></table></div>
     <div v-if="total > 20" class="pagination">
@@ -196,3 +246,53 @@ const points = computed(() => Object.entries(store.profile?.contribuicoes ?? {})
     </div>
   </section>
 </template>
+
+
+<style scoped>
+.level-summary, .performance-positions, .participation-settings,
+.performance-stats > div, .badge-card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--small-radius);
+  padding: 12px;
+}
+.level-summary { display: grid; gap: 8px; background: var(--subtle); }
+.level-heading, .badge-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.level-heading h3, .performance-positions h3 { font-weight: 650; }
+.performance-stats, .performance-positions dl, .badge-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+.performance-stats > div[data-signal], .badge-card[data-tone] {
+  border-inline-start: 3px solid var(--signal, var(--accent));
+  background: color-mix(in srgb, var(--signal, var(--accent)) 8%, var(--panel));
+}
+.performance-stats dt, .performance-positions dt { font-size: .875rem; color: var(--muted); }
+.performance-stats dd:first-of-type { font-size: 1.35rem; font-weight: 700; color: var(--signal, var(--ink)); }
+.performance-positions dl, .participation-settings form { margin-top: 8px; }
+.performance-positions dd { font-weight: 650; }
+.badge-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.badge-card { display: grid; align-content: start; gap: 8px; }
+.badge-card[data-tone] .badge-heading { color: var(--accent); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .level-heading .status-chip, .performance-stats > div[data-signal], .xp-state {
+    animation: xp-arrival .32s ease-out both;
+  }
+  .xp-state[data-tone="gold"], .level-heading .status-chip {
+    animation-name: xp-unlock;
+  }
+  :global(:root[data-motion="reduced"]) :is(.level-heading .status-chip, .performance-stats > div[data-signal], .xp-state) {
+    animation: none;
+  }
+}
+@keyframes xp-arrival {
+  from { opacity: .55; translate: 0 4px; }
+  to { opacity: 1; translate: 0; }
+}
+@keyframes xp-unlock {
+  from { opacity: .55; scale: .94; }
+  to { opacity: 1; scale: 1; }
+}
+</style>
