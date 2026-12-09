@@ -755,3 +755,29 @@ it.each(['TITULAR', 'ESTAGIARIO'])('permite a %s cadastrar depósito e recuperar
   expect(wrapper.text()).toContain('Depósito QA · Ativo')
   wrapper.unmount()
 })
+
+it('apresenta os estados do histórico de estoque em uma tabela legível', async () => {
+  fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/auth/me') return answer(user)
+    if (url === '/api/estoque/historico') return answer({ proximo: null, eventos: [{
+      id: 42, acao: 'CONFIRMAR', autor: 'Responsável QA', ocorrido_em: '2026-12-09T12:00:00Z',
+      registro_id: 8, justificativa: 'Conferência concluída.',
+      antes: { tipo: 'SAIDA', estado: 'PENDENTE', dados: { grupo_id: 3, bem_ids: [9] },
+        bens: { 9: { grupo_id: 3, disponivel: true } } },
+      depois: { tipo: 'SAIDA', estado: 'CONFIRMADO', dados: { grupo_id: 3, bem_ids: [9] }, bens: { 9: null } },
+    }] })
+    return answer({ depositos: [{ id: 1, nome: 'Depósito QA', ativo: true }],
+      grupos: [{ id: 3, nome: 'Equipamentos', deposito_id: 1, ativo: true, minimo: 0, disponiveis: 0 }],
+      bens: [], registros: [] })
+  })
+  const { global } = await setup('/estoque')
+  const wrapper = mount(Stock, { global })
+  await flushPromises()
+  const labels = wrapper.get('[aria-label="Estados do evento 42"]').findAll('tbody tr').map(row =>
+    row.findAll('th, td').map(cell => cell.text()))
+  expect(labels).toContainEqual(['Situação', 'Pendente', 'Confirmado'])
+  expect(labels).toContainEqual(['Bem #9', 'Depósito QA / Equipamentos · Disponível', 'Sem vínculo com o estoque'])
+  expect(wrapper.text()).toContain('Justificativa · Conferência concluída.')
+  expect(wrapper.find('pre').exists()).toBe(false)
+  wrapper.unmount()
+})

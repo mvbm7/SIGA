@@ -10,7 +10,17 @@ interface Item { bem_id: number; grupo_id: number; disponivel: boolean; reserva_
 type Kind = 'ENTRADA' | 'SAIDA' | 'RESERVA' | 'CONFERENCIA'
 interface RecordRow { id: number; tipo: Kind; estado: string; dados: { grupo_id: number; bem_ids: number[]; ausentes?: number[]; excedentes?: number[] } }
 interface Stock { depositos: Deposit[]; grupos: Group[]; bens: Item[]; registros: RecordRow[] }
-interface EventRow { id: number; acao: string; autor: string; ocorrido_em: string; antes: unknown; depois: { tipo?: Kind }; justificativa: string | null }
+interface StockSnapshot {
+  nome?: string; localizacao?: string | null; ativo?: boolean; deposito_id?: number; minimo?: number
+  tipo?: Kind; estado?: string; grupo_id?: number; disponivel?: boolean
+  dados?: RecordRow['dados']
+  bens?: Record<string, Pick<Item, 'grupo_id' | 'disponivel'> | null>
+}
+interface EventRow {
+  id: number; acao: string; autor: string; ocorrido_em: string; antes: StockSnapshot | null
+  depois: StockSnapshot; justificativa: string | null; registro_id: number | null
+  recurso_id: number; compensa_id: number | null
+}
 interface HistoryPage { eventos: EventRow[]; proximo: number | null }
 interface Action { path: string; method: 'POST' | 'PUT'; body: Record<string, unknown>; label: string; note?: boolean }
 
@@ -49,6 +59,64 @@ function nameOfGroup(id: number) {
   const parent = stock.value.depositos.find(item => item.id === row?.deposito_id)
   return row && parent ? `${parent.nome} / ${row.nome}` : `Grupo ${id}`
 }
+
+function nameOfDeposit(id: number) {
+  return stock.value.depositos.find(item => item.id === id)?.nome ?? `Depósito #${id}`
+}
+
+function availabilityLabel(available: boolean) {
+  return available ? 'Disponível' : 'Indisponível'
+}
+
+function assetReferences(ids: number[]) {
+  return ids.length ? ids.map(id => stock.value.bens.find(item => item.bem_id === id)?.numero ?? `Bem #${id}`).join(', ') : 'Nenhum'
+}
+
+function historyDetails(event: EventRow) {
+  const rows: { field: string; before: string; after: string }[] = []
+  const before = event.antes
+  const after = event.depois
+  function add(field: string, previous?: string | number | null, next?: string | number | null) {
+    if (previous === undefined && next === undefined) return
+    rows.push({ field, before: String(previous ?? '—'), after: String(next ?? '—') })
+  }
+  function activeLabel(active?: boolean) {
+    return active === undefined ? undefined : active ? 'Ativo' : 'Inativo'
+  }
+  add('Nome', before?.nome, after.nome)
+  add('Localização', before?.localizacao, after.localizacao)
+  add('Depósito', before?.deposito_id ? nameOfDeposit(before.deposito_id) : undefined,
+    after.deposito_id ? nameOfDeposit(after.deposito_id) : undefined)
+  add('Situação', before?.estado ? labels[before.estado] : activeLabel(before?.ativo),
+    after.estado ? labels[after.estado] : activeLabel(after.ativo))
+  add('Estoque mínimo', before?.minimo, after.minimo)
+
+  const previousGroup = before?.dados?.grupo_id ?? before?.grupo_id
+  const nextGroup = after.dados?.grupo_id ?? after.grupo_id
+  add('Grupo', previousGroup ? nameOfGroup(previousGroup) : undefined, nextGroup ? nameOfGroup(nextGroup) : undefined)
+  add('Disponibilidade', before?.disponivel === undefined ? undefined : availabilityLabel(before.disponivel),
+    after.disponivel === undefined ? undefined : availabilityLabel(after.disponivel))
+  if (after.dados) {
+    add('Bens da operação', before?.dados && assetReferences(before.dados.bem_ids), assetReferences(after.dados.bem_ids))
+    for (const [key, label] of [['ausentes', 'Bens ausentes'], ['excedentes', 'Bens excedentes']] as const) {
+      const previous = before?.dados?.[key]
+      const next = after.dados[key]
+      add(label, previous && assetReferences(previous), next && assetReferences(next))
+    }
+  }
+  const items = new Set([...Object.keys(before?.bens ?? {}), ...Object.keys(after.bens ?? {})])
+  function stockLabel(item: NonNullable<StockSnapshot['bens']>[string] | undefined) {
+    if (item === null) return 'Sem vínculo com o estoque'
+    return item && `${nameOfGroup(item.grupo_id)} · ${availabilityLabel(item.disponivel)}`
+  }
+  for (const id of items) {
+    const asset = stock.value.bens.find(item => item.bem_id === Number(id))
+    add(asset ? `Patrimônio ${asset.numero}` : `Bem #${id}`, stockLabel(before?.bens?.[id]), stockLabel(after.bens?.[id]))
+  }
+  return rows
+}
+
+const historyRows = computed(() => history.value.eventos.map(event => ({ event, details: historyDetails(event) })))
 
 async function refresh() {
   const [overview, events] = await Promise.all([api<Stock>('/estoque'), api<HistoryPage>('/estoque/historico')])
@@ -314,15 +382,27 @@ onMounted(() => run(refresh))
       <h2>Histórico de estoque</h2>
       <p v-if="!history.eventos.length">Nenhuma operação registrada.</p>
       <ul v-else class="stock-list">
-        <li v-for="item in history.eventos" :key="item.id">
+        <li v-for="{ event: item, details } in historyRows" :key="item.id">
           <div>
-            <strong>#{{ item.id }} · {{ labels[item.acao] ?? item.acao }}</strong>
+            <strong>#{{ item.id }} · {{ labels[item.acao] ?? item.acao }}<template v-if="item.depois.tipo && item.depois.tipo !== item.acao"> · {{ labels[item.depois.tipo] }}</template></strong>
             <p>{{ item.autor }} · {{ timestamp.format(new Date(item.ocorrido_em)) }}</p>
-            <p v-if="item.justificativa">{{ item.justificativa }}</p>
-            <details>
+            <p v-if="item.registro_id || item.compensa_id" class="muted">
+              {{ item.compensa_id ? 'Compensa o evento #' + item.compensa_id : 'Operação #' + item.registro_id }}
+            </p>
+            <p v-if="item.acao === 'DISPONIBILIDADE'">
+              <RouterLink :to="{ name: 'detail', params: { id: item.recurso_id } }">Ver ficha do bem</RouterLink>
+            </p>
+            <p v-if="item.justificativa">Justificativa · {{ item.justificativa }}</p>
+            <details v-if="details.length">
               <summary>Ver estados anterior e posterior</summary>
-              <p>Anterior</p><pre>{{ JSON.stringify(item.antes, null, 2) }}</pre>
-              <p>Posterior</p><pre>{{ JSON.stringify(item.depois, null, 2) }}</pre>
+              <div class="table-wrap stock-history-details" tabindex="0" role="region" :aria-label="'Estados do evento ' + item.id">
+                <table>
+                  <thead><tr><th scope="col">Informação</th><th scope="col">Antes</th><th scope="col">Depois</th></tr></thead>
+                  <tbody><tr v-for="(row, index) in details" :key="index">
+                    <th scope="row">{{ row.field }}</th><td>{{ row.before }}</td><td>{{ row.after }}</td>
+                  </tr></tbody>
+                </table>
+              </div>
             </details>
           </div>
           <button v-if="item.acao === 'DISPONIBILIDADE' || (item.acao === 'CONFIRMAR' && ['ENTRADA', 'SAIDA'].includes(item.depois.tipo ?? ''))"
@@ -356,5 +436,7 @@ onMounted(() => run(refresh))
 .stock-list { display: grid; list-style: none; padding: 0; margin: 0; }
 .stock-list li { justify-content: space-between; padding: .75rem 0; border-bottom: 1px solid var(--border); }
 .stock-list li > div { min-width: 0; flex: 1 1 12rem; }
-.stock-list pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 15rem; overflow: auto; }
+.stock-history-details { margin-top: .5rem; }
+.stock-history-details table { min-width: 20rem; }
+.stock-history-details :is(th, td) { vertical-align: top; overflow-wrap: anywhere; }
 </style>
