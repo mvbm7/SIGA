@@ -49,13 +49,13 @@ onUnmounted(() => {
   <button v-if="state.profile?.participar" ref="trigger" class="button secondary xp-trigger" type="button"
     :aria-expanded="open" :aria-controls="open ? 'siga-xp' : undefined" :aria-label="'Ver experiência: ' + number.format(state.profile.xp) + ' XP'"
     @click="toggle">
-    <Award :size="17" aria-hidden="true" />
+    <Award :size="14" aria-hidden="true" />
     <span class="xp-level">Nível {{ state.profile.nivel }}</span><span>{{ number.format(state.profile.xp) }} XP</span>
-    <progress class="xp-progress" max="100" :value="state.profile.progresso" aria-label="Progresso de nível" />
+    <progress class="xp-meter xp-progress" max="100" :value="state.profile.progresso" aria-label="Progresso de nível" />
   </button>
   <RouterLink v-else-if="state.active && session.user?.perfil === 'ESTAGIARIO'" class="button secondary xp-trigger"
     :to="{ name: 'profile', query: { aba: 'conquistas' } }" aria-label="Participar do programa Conquistas">
-    <Award :size="17" aria-hidden="true" />
+    <Award :size="14" aria-hidden="true" />
     <span>Ativar XP</span>
   </RouterLink>
   <section v-if="open && state.profile?.participar" id="siga-xp" ref="panel" tabindex="-1" class="panel stack inbox-panel"
@@ -65,7 +65,7 @@ onUnmounted(() => {
     </div>
     <p>Nível {{ state.profile.nivel }} · {{ state.profile.titulo }} · {{ state.profile.xp }} XP</p>
     <p>{{ state.profile.proximo === null ? 'Nível máximo' : state.profile.faltam + ' XP para o próximo nível' }}</p>
-    <progress max="100" :value="state.profile.progresso" aria-label="Progresso de nível" />
+    <progress class="xp-meter" max="100" :value="state.profile.progresso" aria-label="Progresso de nível" />
     <p>Posição mensal {{ state.profile.posicoes.mensal ?? 'indisponível' }}</p>
     <p>{{ state.profile.medalhas.filter(item => item.desbloqueada_em).length }} conquistas desbloqueadas</p>
     <RouterLink class="button secondary" :to="{ name: 'profile', query: { aba: 'conquistas' } }" @click="close()">Minhas conquistas</RouterLink>

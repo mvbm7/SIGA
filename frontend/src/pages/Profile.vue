@@ -116,7 +116,7 @@ onMounted(() => {
         </div>
         <div v-if="conquests.profile?.participar">
           <p>Nível {{ conquests.profile.nivel }} · {{ conquests.profile.titulo }} · {{ conquests.profile.xp }} XP válidos</p>
-          <progress :value="conquests.profile.progresso" max="100" aria-label="Progresso do nível" />
+          <progress class="xp-meter" :value="conquests.profile.progresso" max="100" aria-label="Progresso do nível" />
           <p>{{ conquests.profile.proximo === null ? 'Nível máximo' : conquests.profile.faltam + ' XP para o próximo nível' }}</p>
           <p v-if="highlightedBadges.length">{{ highlightedBadges.map(item => item.nome).join(' · ') }}</p>
         </div>

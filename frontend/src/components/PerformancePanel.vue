@@ -119,7 +119,7 @@ const points = computed(() => Object.entries(store.profile?.contribuicoes ?? {})
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <p v-if="saved" role="status">Preferências salvas.</p>
     <p>Nível {{ store.profile.nivel }} · {{ store.profile.titulo }} · {{ store.profile.xp }} XP válidos</p>
-    <progress :value="store.profile.progresso" max="100" aria-label="Progresso do nível" />
+    <progress class="xp-meter" :value="store.profile.progresso" max="100" aria-label="Progresso do nível" />
     <p>{{ store.profile.proximo === null ? 'Nível máximo' : store.profile.faltam + ' XP para o próximo nível' }} · {{ store.profile.pendentes }} contribuições pendentes</p>
     <p>Posição semanal {{ store.profile.posicoes.semanal ?? '—' }} · Mensal {{ store.profile.posicoes.mensal ?? '—' }} · Geral {{ store.profile.posicoes.geral ?? '—' }}</p>
     <p>{{ store.profile.xp_semanal }} XP na semana · {{ store.profile.xp_mensal }} XP no mês · {{ store.profile.xp_pendente }} XP pendentes</p>

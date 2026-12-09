@@ -413,12 +413,37 @@ tbody tr:focus-within { background: var(--subtle); }
 .conquest-rank svg { color: #b27a29; flex-shrink: 0; }
 .conquest-rank small { margin-inline-start: auto; }
 .conquest-admin-item + .conquest-admin-item { padding-top: 12px; border-top: 1px solid var(--border); }
-.xp-trigger { gap: 4px; padding-inline: 8px; white-space: nowrap; }
-.xp-trigger progress { width: 32px; height: 6px; }
-.performance-panel progress, .inbox-panel progress, .conquest-overview progress { accent-color: var(--brand); }
+.button.xp-trigger {
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.xp-meter {
+  display: block;
+  inline-size: 100%;
+  block-size: 8px;
+  accent-color: var(--brand);
+}
+.xp-trigger .xp-meter { inline-size: 24px; block-size: 5px; }
+
+@media (forced-colors: none) {
+  .xp-meter {
+    appearance: none;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+    background-color: var(--subtle);
+  }
+  .xp-meter::-webkit-progress-bar { background-color: var(--subtle); }
+  .xp-meter::-webkit-progress-value { background-color: var(--brand); border-radius: 999px; }
+  .xp-meter::-moz-progress-bar { background-color: var(--brand); border-radius: 999px; }
+}
 @media (max-width: 960px) {
   .xp-trigger :is(.xp-level, .xp-progress) { display: none; }
-  .xp-trigger { font-size: 12px; }
+  .button.xp-trigger { min-height: 44px; }
 }
 
 :root[data-density="compacta"] { --panel-padding: 14px; --space-gap: 12px; }

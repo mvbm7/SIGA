@@ -57,7 +57,7 @@ watch([() => state.active, period], load, { immediate: true })
       <li v-for="goal in goals" :key="goal.id">
         <strong>{{ goal.titulo }}</strong>
         <p>{{ goal.progresso }} de {{ goal.objetivo }} · Até {{ date.format(new Date(goal.fim)) }} <span v-if="goal.recompensa">· {{ goal.recompensa }} XP</span></p>
-        <progress :value="Math.min(goal.progresso, goal.objetivo)" :max="goal.objetivo" :aria-label="'Progresso de ' + goal.titulo" />
+        <progress class="xp-meter" :value="Math.min(goal.progresso, goal.objetivo)" :max="goal.objetivo" :aria-label="'Progresso de ' + goal.titulo" />
       </li>
     </ul>
   </section>

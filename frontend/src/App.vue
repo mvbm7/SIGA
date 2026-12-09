@@ -133,8 +133,8 @@ async function logout() {
         <span class="topbar-title">SIGA</span>
         <GlobalSearch ref="searchPanel" @opened="inboxPanel?.close(); experiencePanel?.close()" />
         <div class="account">
-          <button class="icon-button" :aria-label="theme.dark ? 'Ativar tema claro' : 'Ativar tema escuro'" @click="theme.toggle()"><Sun v-if="theme.dark" :size="19" /><Moon v-else :size="19" /></button>
           <ExperienceHeader ref="experiencePanel" @opened="searchPanel?.close(); inboxPanel?.close()" />
+          <button class="icon-button" :aria-label="theme.dark ? 'Ativar tema claro' : 'Ativar tema escuro'" @click="theme.toggle()"><Sun v-if="theme.dark" :size="19" /><Moon v-else :size="19" /></button>
           <Inbox ref="inboxPanel" @opened="searchPanel?.close(); experiencePanel?.close()" />
           <RouterLink class="avatar profile-avatar" :to="{ name: 'profile' }" title="Meu perfil" aria-label="Meu perfil">
             <AccountAvatar :nome="session.user.nome_exibicao || session.user.nome" :foto="session.user.avatar_chave" curta />
