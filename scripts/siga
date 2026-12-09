@@ -27,6 +27,8 @@ case "${1:-}" in
     export SIGA_DB_HOST="$root" SIGA_DB_PORT=55432 SIGA_DB_USER="$(id -un)"
     export SIGA_DB_NAME=siga_demo SIGA_DB_PASSWORD='' SIGA_DEMO=true
     export SIGA_ORIGIN=http://127.0.0.1:5173
+    export SIGA_CONQUISTAS_MODO="${SIGA_CONQUISTAS_MODO-demonstracao}"
+    export SIGA_CONQUISTAS_INICIO="${SIGA_CONQUISTAS_INICIO-$(TZ=America/Fortaleza date +%F)}"
     api_pid=''
     web_pid=''
     cleanup() {
