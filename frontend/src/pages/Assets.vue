@@ -239,14 +239,16 @@ watch(() => route.fullPath, () => {
       </ul>
     </section>
   </template>
-  <form class="panel filter-panel" @submit.prevent="searchAssets">
-    <div class="filter-grid">
+  <form class="panel filter-panel asset-search-panel" @submit.prevent="searchAssets">
+    <div class="asset-query" :class="{ 'asset-query-sort': inSector }">
       <label>Pesquisa<input v-model="search" maxlength="160" placeholder="Nome, patrimônio ou série"></label>
-      <label v-if="inSector">Ordenar dentro da categoria por<select v-model="order"><option value="nome">Nome</option><option value="numero_patrimonio">Número patrimonial</option><option value="criado_em">Data de cadastro</option><option value="valor_aquisicao">Valor de aquisição</option></select></label>
+      <label v-if="inSector">Ordenar por<select v-model="order"><option value="nome">Nome</option><option value="numero_patrimonio">Número patrimonial</option><option value="criado_em">Data de cadastro</option><option value="valor_aquisicao">Valor de aquisição</option></select></label>
       <label v-if="inSector">Direção<select v-model="direction"><option value="asc">Crescente</option><option value="desc">Decrescente</option></select></label>
     </div>
-    <AssetFilters v-model="filters" :references="references" :hide-sector="inSector" />
-    <button class="button secondary" :disabled="loading"><Search :size="17" /> Pesquisar</button>
+    <div class="asset-filter-controls">
+      <AssetFilters v-model="filters" :references="references" :hide-sector="inSector" class="asset-filters" />
+      <button class="button secondary" :disabled="loading"><Search :size="17" aria-hidden="true" /> Pesquisar</button>
+    </div>
   </form>
   <p v-if="removalNotice" class="notice" data-signal="success" role="status">{{ removalNotice }}</p>
   <dialog ref="removalDialog" class="panel modal-panel sector-removal" aria-labelledby="remove-sector-title" @cancel.prevent="closeRemoval">
@@ -316,6 +318,27 @@ watch(() => route.fullPath, () => {
 </template>
 
 <style scoped>
+.asset-search-panel { display: grid; }
+.asset-query, .asset-filter-controls, .asset-filters {
+  gap: 12px;
+  align-items: end;
+}
+.asset-query, .asset-filters { display: grid; }
+.asset-query-sort { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); }
+.asset-filter-controls { display: flex; flex-wrap: wrap; }
+.asset-filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  flex: 1 1 30rem;
+}
+.asset-filter-controls > .button { margin-inline-start: auto; }
+
+@media (max-width: 640px) {
+  .asset-query-sort { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-query-sort > :first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  .asset-query-sort { grid-template-columns: minmax(0, 1fr); }
+}
 .sector-delete { inline-size: 44px; min-block-size: 44px; padding: 0; flex: 0 0 auto; }
 .sector-card-removable .heading-actions { padding-inline-end: 34px; }
 .sector-delete-corner {
