@@ -114,6 +114,18 @@ small, .muted { color: var(--muted); }
 .filter-grid > label { flex: 1 1 144px; min-width: 0; }
 label { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; }
 input, select, textarea { min-height: 40px; width: 100%; min-width: 0; background: var(--panel); color: var(--ink); border: 1px solid var(--field-border); border-radius: var(--small-radius); padding: 8px 12px; font-weight: 400; }
+@media (forced-colors: none) {
+  select:not([multiple], [size]) {
+    appearance: none;
+    padding-inline-end: 36px;
+    background-image: linear-gradient(45deg, transparent 41%, var(--muted) 42% 62%, transparent 63%),
+      linear-gradient(-45deg, transparent 41%, var(--muted) 42% 62%, transparent 63%);
+    background-position: right 21px center, right 15px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+  }
+}
+
 ::placeholder { color: var(--muted); }
 .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-gap); margin-bottom: var(--section-gap); }
 .metric { padding: 16px; }
