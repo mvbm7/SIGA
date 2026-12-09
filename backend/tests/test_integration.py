@@ -1379,3 +1379,75 @@ def test_ia_operacao_de_estoque_preserva_fluxo_e_idempotencia(client, scenario):
         assert db.scalar(text("SELECT count(*) FROM estoque_evento WHERE registro_id = :id"), {"id": record}) == 1
         assert db.scalar(text("SELECT count(*) FROM ia_proposta WHERE estado = 'CONFIRMADA' "
                               "AND conversa_id = :id"), {"id": conversation["id"]}) == 1
+
+
+def test_estoque_lote_atomico_entre_perfis_e_relatorio(client, scenario):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    passwords, template, *_ = scenario
+    path = "/api/estoque"
+
+    def stock_request(browser, method, route, expected=200, **fields):
+        response = browser.request(method, path + route, json={"chave": str(uuid4()), **fields})
+        assert response.status_code == expected, response.text
+        return response.json()
+
+    assert login(client, "titular", passwords[0]).status_code == 200
+    titular_id = client.get("/api/auth/me").json()["id"]
+    with TestClient(app, headers={"Origin": origin}) as intern:
+        assert login(intern, "estagiario", passwords[1]).status_code == 200
+        intern_id = intern.get("/api/auth/me").json()["id"]
+        deposit = stock_request(intern, "POST", "/depositos", nome="Depósito para lote entre perfis")
+        group = stock_request(intern, "POST", "/grupos", deposito_id=deposit["recurso_id"],
+                              nome="Equipamentos da conferência", minimo=2)["recurso_id"]
+        stock_request(client, "PUT", f"/depositos/{deposit['recurso_id']}", 409,
+                      nome="Depósito para lote entre perfis", ativo=False)
+
+        asset_ids = []
+        for asset_number in ("000-LOTE-LIVRE", "000-LOTE-RESERVADO"):
+            created = client.post("/api/bens", json={**template, "numero_patrimonio": asset_number})
+            assert created.status_code == 201, created.text
+            asset_ids.append(created.json()["id"])
+        entry = stock_request(client, "POST", "/registros", tipo="ENTRADA", grupo_id=group, bem_ids=asset_ids)
+        confirmed = stock_request(intern, "PUT", f"/registros/{entry['registro_id']}/estado", acao="CONFIRMAR")
+        assert confirmed["autor_id"] == intern_id
+        assert confirmed["antes"]["autor_id"] == titular_id
+        assert confirmed["depois"]["estado"] == "CONFIRMADO"
+
+        reservation = stock_request(intern, "POST", "/registros", tipo="RESERVA", grupo_id=group, bem_ids=asset_ids[1:])
+        reservation_url = f"/registros/{reservation['registro_id']}/estado"
+        approved = stock_request(client, "PUT", reservation_url, acao="APROVAR")
+        assert approved["autor_id"] == titular_id
+        assert approved["depois"]["autor_id"] == intern_id
+        summary = intern.get(path).json()
+        assert next(row for row in summary["grupos"] if row["id"] == group)["disponiveis"] == 1
+
+        report = intern.get(path + "/relatorio.xlsx")
+        assert report.status_code == 200
+        workbook = load_workbook(BytesIO(report.content))
+        try:
+            sheet = workbook["Estoque"]
+            assert sheet.freeze_panes
+            assert sheet.auto_filter.ref
+            rows = {row[0]: row for row in sheet.values if row[0]}
+            assert rows["000-LOTE-LIVRE"][-1] == "Disponível"
+            assert rows["000-LOTE-RESERVADO"][-1] == "Reservado"
+        finally:
+            workbook.close()
+
+        withdrawal = stock_request(intern, "POST", "/registros", tipo="SAIDA", grupo_id=group, bem_ids=asset_ids)
+        withdrawal_url = f"/registros/{withdrawal['registro_id']}/estado"
+        last_event = client.get(path + "/historico").json()["eventos"][0]["id"]
+        stock_request(client, "PUT", withdrawal_url, 409, acao="CONFIRMAR")
+        stock = client.get(path).json()
+        assert {row["bem_id"] for row in stock["bens"] if row["grupo_id"] == group} == set(asset_ids)
+        assert next(row for row in stock["registros"] if row["id"] == withdrawal["registro_id"])["estado"] == "PENDENTE"
+        assert client.get(path + "/historico").json()["eventos"][0]["id"] == last_event
+
+        stock_request(intern, "PUT", reservation_url, acao="CANCELAR", justificativa="Liberar o lote após conferência.")
+        completed = stock_request(client, "PUT", withdrawal_url, acao="CONFIRMAR")
+        assert completed["autor_id"] == titular_id
+        assert completed["depois"]["bens"] == dict.fromkeys(map(str, asset_ids))
+        assert all(intern.get(f"/api/bens/{asset_id}").status_code == 200 for asset_id in asset_ids)

@@ -15,6 +15,7 @@ import History from './pages/History.vue'
 import Audit from './pages/Audit.vue'
 import AssetImport from './components/AssetImport.vue'
 import Spreadsheets from './pages/Spreadsheets.vue'
+import Stock from './pages/Stock.vue'
 import UserRegistration from './pages/UserRegistration.vue'
 import Intelligence from './pages/Intelligence.vue'
 import ChartPanel from './components/ChartPanel.vue'
@@ -716,4 +717,41 @@ it('mostra o acesso às Conquistas antes da adesão e o saldo após a adesão', 
   expect(header.get('button.xp-trigger').text()).toContain('0 XP')
   expect(header.find('a.xp-trigger').exists()).toBe(false)
   header.unmount()
+})
+
+it.each(['TITULAR', 'ESTAGIARIO'])('permite a %s cadastrar depósito e recuperar um erro de rede', async perfil => {
+  const emptyStock = { depositos: [], grupos: [], bens: [], registros: [] }
+  const deposit = { id: 8, nome: 'Depósito QA', localizacao: 'Sala QA', ativo: true }
+  const keys: string[] = []
+  fetchMock.mockImplementation((url: string, options: RequestInit) => {
+    if (url === '/api/auth/me') return answer({ ...user, perfil })
+    if (url === '/api/estoque/historico') return answer({ eventos: [], proximo: null })
+    if (url === '/api/estoque/depositos') {
+      const body = JSON.parse(String(options.body))
+      expect(body).toMatchObject({ nome: deposit.nome, localizacao: deposit.localizacao, ativo: true })
+      keys.push(body.chave)
+      if (keys.length === 1) return Promise.reject(new TypeError('Conexão interrompida'))
+      return answer({ recurso_id: deposit.id })
+    }
+    return answer(keys.length === 2 ? { ...emptyStock, depositos: [deposit] } : emptyStock)
+  })
+  const { global } = await setup('/estoque')
+  const wrapper = mount(Stock, { global })
+  await flushPromises()
+  expect(wrapper.text()).toContain('Nenhum bem vinculado ao estoque.')
+  await wrapper.get('#stock-deposit-name').setValue(deposit.nome)
+  await wrapper.get('#stock-deposit-location').setValue(deposit.localizacao)
+  const form = wrapper.get('form:has(#stock-deposit-name)')
+  await form.trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('[role="alert"]').text()).toContain('Conexão indisponível')
+  expect(wrapper.find('[data-signal="success"][role="status"]').exists()).toBe(false)
+  expect(wrapper.get<HTMLInputElement>('#stock-deposit-name').element.value).toBe(deposit.nome)
+  await form.trigger('submit')
+  await flushPromises()
+  expect(keys).toHaveLength(2)
+  expect(keys[0]).toBe(keys[1])
+  expect(wrapper.get('[role="status"]').text()).toBe('Operação registrada.')
+  expect(wrapper.text()).toContain('Depósito QA · Ativo')
+  wrapper.unmount()
 })
