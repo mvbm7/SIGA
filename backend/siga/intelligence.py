@@ -253,8 +253,8 @@ def status(user: CurrentUser):
 def ask(body: Question, db: DB, user: CurrentUser):
     try:
         scope, facts = facts_for(db, body.pergunta)
-    except ValueError as error:
-        return {"mensagem": str(error), "dados": [], "destaques": [], "escopo": [], "modelo": None}
+    except ValueError:
+        return {"mensagem": "Não foi possível processar a solicitação.", "dados": [], "destaques": [], "escopo": [], "modelo": None}
     if not facts:
         return {"mensagem": "Não há registros para o recorte consultado.", "dados": [], "destaques": [],
                 "escopo": scope, "modelo": None}
