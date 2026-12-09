@@ -62,7 +62,7 @@ def test_health_migrations_and_unauthenticated(client, scenario):
     assert client.get("/api/saude").json() == {"status": "ok", "versao": "0.1.0"}
     assert client.get("/api/bens").status_code == 401
     with engine.connect() as conn:
-        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0016"
+        assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0017"
 
 
 def test_login_invalid_expired_logout_and_rate_limit(client, scenario):
@@ -427,6 +427,9 @@ def test_sector_cards_categories_and_assignment(client, scenario):
 
 def test_process_spreadsheet_upload_search_and_download(client, scenario):
     from io import BytesIO
+    from zipfile import ZIP_STORED, ZipFile
+
+    from siga.spreadsheets import ProcessSpreadsheet
 
     from openpyxl import Workbook
 
@@ -440,7 +443,18 @@ def test_process_spreadsheet_upload_search_and_download(client, scenario):
     workbook.active.append(["Projetor", 2])
     stream = BytesIO()
     workbook.save(stream)
+    legacy = stream.getvalue()
+    with ZipFile(stream, "a", compression=ZIP_STORED) as archive:
+        archive.writestr("xl/media/amostra.bin", bytes(3 * 1024 * 1024))
     payload = stream.getvalue()
+    with Session(engine) as db:
+        author_id = client.get("/api/auth/me").json()["id"]
+        record = ProcessSpreadsheet(processo="Arquivo legado", arquivo="legado.xlsx",
+                                    autor_id=author_id, tamanho=len(legacy), conteudo=legacy)
+        db.add(record)
+        db.commit()
+        legacy_id = record.id
+    assert client.get(f"/api/planilhas/{legacy_id}/arquivo").content == legacy
     before = client.get("/api/bens").json()["total"]
     uploaded = client.post("/api/planilhas", params=params, content=payload)
     assert uploaded.status_code == 201
@@ -452,6 +466,7 @@ def test_process_spreadsheet_upload_search_and_download(client, scenario):
     assert "Estagiário" in entries["itens"][0]["autor"]
     downloaded = client.get(f"/api/planilhas/{key}/arquivo")
     assert downloaded.status_code == 200 and downloaded.content == payload
+    assert int(downloaded.headers["content-length"]) == len(payload)
     assert "attachment" in downloaded.headers["content-disposition"]
     assert client.get("/api/bens").json()["total"] == before
 

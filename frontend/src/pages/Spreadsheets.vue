@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { Download, FileSpreadsheet, Search, Upload } from '@lucide/vue'
 import { api, query } from '../services/api'
 import { number } from '../services/format'
+import { spreadsheetLimitBytes, spreadsheetLimitMB } from '../services/spreadsheets'
 
 interface Spreadsheet { id: number; processo: string; arquivo: string; autor: string; enviada_em: string; tamanho: number }
 const records = ref<{ itens: Spreadsheet[]; total: number }>({ itens: [], total: 0 })
@@ -44,8 +45,8 @@ async function upload() {
   if (uploading.value || !file.value || !process.value.trim()) return
   error.value = ''
   message.value = ''
-  if (!file.value.name.toLowerCase().endsWith('.xlsx') || file.value.size > 2 * 1024 * 1024) {
-    error.value = 'Selecione uma planilha Excel XLSX de até 2 MB.'
+  if (!file.value.name.toLowerCase().endsWith('.xlsx') || file.value.size > spreadsheetLimitBytes) {
+    error.value = 'Selecione uma planilha Excel XLSX de até ' + spreadsheetLimitMB + ' MB.'
     return
   }
   uploading.value = true
@@ -75,7 +76,7 @@ onMounted(() => load())
     <h2>Enviar planilha</h2>
     <div class="form-grid">
       <label>Nome ou número do processo<input v-model="process" maxlength="160" :disabled="uploading" required></label>
-      <label>Arquivo Excel<input ref="input" type="file" accept=".xlsx" :disabled="uploading" required @change="choose"><small>Formato XLSX, até 2 MB.</small></label>
+      <label>Arquivo Excel<input ref="input" type="file" accept=".xlsx" :disabled="uploading" required @change="choose"><small>Formato XLSX, até {{ spreadsheetLimitMB }} MB.</small></label>
     </div>
     <div><button class="button primary" :disabled="uploading || !file || !process.trim()"><Upload :size="17" aria-hidden="true" /> {{ uploading ? 'Enviando…' : 'Enviar planilha' }}</button></div>
   </form>

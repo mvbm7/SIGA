@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { sectorLabel } from '../services/format'
+import { spreadsheetLimitBytes, spreadsheetLimitMB } from '../services/spreadsheets'
 import { api, query } from '../services/api'
 import type { References } from '../types'
 
@@ -56,6 +57,10 @@ function choose(event: Event) {
   resetMapping()
   imported.value = []
   error.value = ''
+  if (file.value && file.value.size > spreadsheetLimitBytes) {
+    file.value = undefined
+    error.value = 'A planilha deve ter até ' + spreadsheetLimitMB + ' MB.'
+  }
   input.value = ''
 }
 async function send(mode: 'columns' | 'preview' | 'confirm') {
@@ -100,7 +105,7 @@ async function send(mode: 'columns' | 'preview' | 'confirm') {
       </label>
     </div>
     <p v-if="references && keys.some(key => !references?.[key].length)" class="notice">O upload precisa de pelo menos uma categoria, um prédio e um setor cadastrados.</p>
-    <p><a :href="template" download="modelo-patrimonios.csv">Baixar modelo CSV</a> · XLSX ou CSV, até 2 MB e 500 linhas. Formate o número patrimonial como texto para preservar zeros à esquerda.</p>
+    <p><a :href="template" download="modelo-patrimonios.csv">Baixar modelo CSV</a> · XLSX ou CSV, até {{ spreadsheetLimitMB }} MB e 500 linhas. Formate o número patrimonial como texto para preservar zeros à esquerda.</p>
     <label>Arquivo da planilha<input type="file" accept=".xlsx,.csv" :disabled="!ready || busy" @change="choose"></label>
     <p v-if="file">{{ file.name }}</p>
     <button v-if="!columns.length" class="button secondary" type="button" :disabled="!file || !ready || busy" @click="send('columns')">Ler colunas</button>

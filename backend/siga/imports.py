@@ -2,8 +2,8 @@ import csv
 import json
 import re
 from datetime import datetime
-from io import BytesIO, StringIO
-from zipfile import BadZipFile, ZipFile
+from io import TextIOWrapper
+from zipfile import BadZipFile
 from xml.etree.ElementTree import ParseError
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -19,34 +19,34 @@ from .duplicates import check, compare, reconcile, serial
 from .inbox import notify
 from .models import Asset, Building, Category, ImportBatch, Sector
 from .schemas import AssetInput
+from .spreadsheet_upload import check_xlsx_package, receive_spreadsheet
 
 router = APIRouter(prefix="/importacoes", dependencies=[Depends(require_origin)])
-MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 500
 HEADERS = set(AssetInput.model_fields) - {"categoria_id", "predio_id", "setor_id", "sala_id"}
 REQUIRED_FIELDS = {"numero_patrimonio", "nome"}
 
 
-async def file_bytes(request):
-    data = bytearray()
-    async for chunk in request.stream():
-        if len(data) + len(chunk) > MAX_BYTES:
-            raise HTTPException(413, "A planilha deve ter até 2 MB.")
-        data.extend(chunk)
-    return bytes(data)
+def csv_lines(file):
+    while line := file.readline(1024 * 1024 + 1):
+        if len(line) > 1024 * 1024:
+            raise HTTPException(422, "Uma linha do CSV excede o tamanho permitido.")
+        yield line
 
 
-def worksheet_rows(data, extension):
+def worksheet_rows(file, extension):
     if extension == "csv":
-        decoded = data.decode("utf-8-sig")
-        first_line = decoded.splitlines()[0] if decoded else ""
-        separator = ";" if ";" in first_line else ","
-        yield from csv.reader(StringIO(decoded, newline=""), delimiter=separator, strict=True)
+        text = TextIOWrapper(file, encoding="utf-8-sig", newline="")
+        try:
+            first_line = next(csv_lines(text), "")
+            separator = ";" if ";" in first_line else ","
+            text.seek(0)
+            yield from csv.reader(csv_lines(text), delimiter=separator, strict=True)
+        finally:
+            text.detach()
         return
-    with ZipFile(BytesIO(data)) as archive:
-        if sum(info.file_size for info in archive.infolist()) > 20 * 1024 * 1024:
-            raise HTTPException(413, "A planilha descompactada excede o limite permitido.")
-    workbook = load_workbook(BytesIO(data), read_only=True, keep_links=False)
+    check_xlsx_package(file)
+    workbook = load_workbook(file, read_only=True, keep_links=False)
     try:
         sheet = workbook.worksheets[0]
         sheet.reset_dimensions()
@@ -138,8 +138,10 @@ def parse(data, extension, defaults, mapping=None, columns_only=False):
 async def import_assets(request: Request, db: DB, user: CurrentUser, categoria_id: int, predio_id: int,
                         setor_id: int, formato: str = Query(max_length=4), confirmar: bool = False,
                         colunas: bool = False, mapeamento: str | None = Query(None, max_length=2048)):
-    data = await file_bytes(request)
-    return await run_in_threadpool(process_upload, db, user, data, formato, categoria_id, predio_id, setor_id, confirmar, colunas, mapeamento)
+    async with receive_spreadsheet(request) as (file, _):
+        return await run_in_threadpool(
+            process_upload, db, user, file, formato, categoria_id, predio_id, setor_id, confirmar, colunas, mapeamento,
+        )
 
 
 def process_upload(db, user, data, formato, categoria_id, predio_id, setor_id, confirmar, colunas, mapeamento):
