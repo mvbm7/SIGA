@@ -434,7 +434,7 @@ onMounted(() => run(refresh))
     </div>
 
     <section class="panel stack">
-      <div class="heading-actions">
+      <div class="heading-actions stock-history-heading">
         <h2>Histórico de estoque</h2>
         <a class="button secondary" href="/api/estoque/historico.xlsx"><Download :size="17" aria-hidden="true" /> Exportar histórico em Excel</a>
       </div>
@@ -497,6 +497,7 @@ onMounted(() => run(refresh))
 .stock-import { padding: 12px; border: 1px solid var(--border); border-radius: var(--small-radius); }
 .stock-import summary svg { display: inline-block; vertical-align: middle; }
 .stock-import > div { margin-top: 12px; }
+.stock-history-heading > .button { margin-inline-start: auto; }
 .stock-history-details { margin-top: .5rem; }
 .stock-history-details table { min-width: 20rem; }
 .stock-history-details :is(th, td) { vertical-align: top; overflow-wrap: anywhere; }
