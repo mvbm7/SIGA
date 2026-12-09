@@ -53,7 +53,12 @@ onUnmounted(() => {
     <span class="xp-level">Nível {{ state.profile.nivel }}</span><span>{{ number.format(state.profile.xp) }} XP</span>
     <progress class="xp-progress" max="100" :value="state.profile.progresso" aria-label="Progresso de nível" />
   </button>
-  <section v-if="open && state.profile" id="siga-xp" ref="panel" tabindex="-1" class="panel stack inbox-panel"
+  <RouterLink v-else-if="state.active && session.user?.perfil === 'ESTAGIARIO'" class="button secondary xp-trigger"
+    :to="{ name: 'profile', query: { aba: 'conquistas' } }" aria-label="Participar do programa Conquistas">
+    <Award :size="17" aria-hidden="true" />
+    <span>Ativar XP</span>
+  </RouterLink>
+  <section v-if="open && state.profile?.participar" id="siga-xp" ref="panel" tabindex="-1" class="panel stack inbox-panel"
     aria-labelledby="xp-heading" @keydown.esc.stop="close(true)">
     <div class="global-panel-heading"><h2 id="xp-heading">Meu desempenho</h2>
       <button type="button" class="button secondary" @click="close(true)">Fechar</button>

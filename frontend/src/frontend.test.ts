@@ -18,6 +18,8 @@ import Spreadsheets from './pages/Spreadsheets.vue'
 import UserRegistration from './pages/UserRegistration.vue'
 import Intelligence from './pages/Intelligence.vue'
 import ChartPanel from './components/ChartPanel.vue'
+import ExperienceHeader from './components/ExperienceHeader.vue'
+import { useConquests } from './stores/conquests'
 
 const references = {
   categoria_id: [], predio_id: [], setor_id: [{ id: 4, nome: 'Laboratório' }],
@@ -694,4 +696,24 @@ it('não apresenta confirmação de cadastro baseada apenas na URL', async () =>
   expect(wrapper.text()).toContain('Projetor')
   expect(wrapper.text()).not.toContain('Patrimônio cadastrado.')
   wrapper.unmount()
+})
+
+it('mostra o acesso às Conquistas antes da adesão e o saldo após a adesão', async () => {
+  fetchMock.mockImplementation((url: string) => {
+    if (url === '/api/auth/me') return answer(user)
+    if (url === '/api/conquistas/estado') return answer({ ativo: true, administracao: false })
+    return answer({ participar: false, xp: 0, nivel: 1, progresso: 0 })
+  })
+  const { global } = await setup()
+  const header = mount(ExperienceHeader, { global })
+  await flushPromises()
+  const entry = header.get('a[aria-label="Participar do programa Conquistas"]')
+  expect(entry.text()).toBe('Ativar XP')
+  expect(entry.attributes('href')).toBe('/perfil?aba=conquistas')
+  const state = useConquests()
+  state.profile!.participar = true
+  await flushPromises()
+  expect(header.get('button.xp-trigger').text()).toContain('0 XP')
+  expect(header.find('a.xp-trigger').exists()).toBe(false)
+  header.unmount()
 })
