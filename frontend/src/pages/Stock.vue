@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
-import { Download, Search } from '@lucide/vue'
+import { Download, FileSpreadsheet, Search } from '@lucide/vue'
 import { api, query } from '../services/api'
+import { spreadsheetLimitBytes, spreadsheetLimitMB } from '../services/spreadsheets'
 
 interface Deposit { id: number; nome: string; localizacao: string | null; ativo: boolean }
 interface Group { id: number; nome: string; deposito_id: number; minimo: number; ativo: boolean; disponiveis: number }
@@ -22,6 +23,7 @@ interface EventRow {
   recurso_id: number; compensa_id: number | null
 }
 interface HistoryPage { eventos: EventRow[]; proximo: number | null }
+interface ImportPreview { itens: Asset[]; erros: { linha: number; mensagem: string }[] }
 interface Action { path: string; method: 'POST' | 'PUT'; body: Record<string, unknown>; label: string; note?: boolean }
 
 const stock = ref<Stock>({ depositos: [], grupos: [], bens: [], registros: [] })
@@ -38,6 +40,9 @@ const selectedAssets = ref<Asset[]>([])
 const search = ref('')
 const candidates = ref<Asset[]>([])
 const searched = ref(false)
+const spreadsheet = ref<File>()
+const importPreview = ref<ImportPreview>()
+const inputKey = ref(0)
 const action = ref<Action | null>(null)
 const note = ref('')
 const dialog = ref<HTMLDialogElement>()
@@ -174,6 +179,9 @@ function changeScope() {
   selectedAssets.value = []
   candidates.value = []
   searched.value = false
+  spreadsheet.value = undefined
+  importPreview.value = undefined
+  inputKey.value++
 }
 function findAssets() {
   void run(async () => {
@@ -187,6 +195,34 @@ function findAssets() {
 function selectAsset(asset: Asset) {
   if (selectedAssets.value.length < 500 && !selectedAssets.value.some(item => item.id === asset.id)) selectedAssets.value.push(asset)
 }
+function chooseSpreadsheet(event: Event) {
+  const input = event.target as HTMLInputElement
+  spreadsheet.value = input.files?.[0]
+  importPreview.value = undefined
+}
+
+function previewSpreadsheet() {
+  const file = spreadsheet.value
+  if (!file || !selectedGroup.value || kind.value !== 'ENTRADA') return
+  const format = file.name.split('.').pop()?.toLowerCase()
+  void run(async () => {
+    importPreview.value = undefined
+    if (!format || !['xlsx', 'csv'].includes(format) || file.size > spreadsheetLimitBytes) {
+      throw new Error(`Escolha um XLSX ou CSV de até ${spreadsheetLimitMB} MB.`)
+    }
+    importPreview.value = await api<ImportPreview>('/estoque/importacao/previa?' + query({
+      grupo_id: selectedGroup.value, formato: format,
+    }), { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
+  })
+}
+
+function useImportedAssets() {
+  if (busy.value || !importPreview.value?.itens.length || importPreview.value.erros.length) return
+  const items = importPreview.value.itens
+  changeScope()
+  selectedAssets.value = items
+}
+
 function saveRecord() {
   void run(async () => {
     await execute({ path: '/registros', method: 'POST', body: { tipo: kind.value,
@@ -269,17 +305,36 @@ onMounted(() => run(refresh))
       <form class="stack" @submit.prevent="saveRecord">
         <div class="form-grid">
           <label>Operação
-            <select v-model="kind" @change="changeScope">
+            <select v-model="kind" :disabled="busy" @change="changeScope">
               <option v-for="type in (['ENTRADA', 'SAIDA', 'RESERVA', 'CONFERENCIA'] as const)" :key="type" :value="type">{{ labels[type] }}</option>
             </select>
           </label>
           <label>Grupo de estoque
-            <select v-model.number="selectedGroup" @change="changeScope">
+            <select v-model.number="selectedGroup" :disabled="busy" @change="changeScope">
               <option :value="0" disabled>Selecione um grupo ativo</option>
               <option v-for="item in activeGroups" :key="item.id" :value="item.id">{{ nameOfGroup(item.id) }}</option>
             </select>
           </label>
         </div>
+        <details v-if="kind === 'ENTRADA' && selectedGroup" class="stock-import">
+          <summary><FileSpreadsheet :size="16" aria-hidden="true" /> Importar bens de uma planilha</summary>
+          <div class="stack">
+            <p>Use a coluna <strong>Número patrimonial</strong>, com os números em formato de texto. Envie até 500 bens já cadastrados no SIGA, em XLSX ou CSV de até {{ spreadsheetLimitMB }} MB.</p>
+            <label>Planilha da entrada
+              <input :key="inputKey" type="file" accept=".xlsx,.csv" :disabled="busy" @change="chooseSpreadsheet">
+            </label>
+            <button type="button" class="button secondary" :disabled="busy || !spreadsheet" @click="previewSpreadsheet">Validar planilha</button>
+            <template v-if="importPreview">
+              <p role="status">{{ importPreview.itens.length }} bens disponíveis para inclusão · {{ importPreview.erros.length }} linhas com erro.</p>
+              <ul v-if="importPreview.erros.length" class="stock-list">
+                <li v-for="issue in importPreview.erros" :key="issue.linha">Linha {{ issue.linha }} · {{ issue.mensagem }}</li>
+              </ul>
+              <button v-else type="button" class="button secondary" :disabled="busy || !importPreview.itens.length" @click="useImportedAssets">
+                Substituir seleção pelos bens da planilha
+              </button>
+            </template>
+          </div>
+        </details>
         <label>Buscar bem pelo patrimônio ou nome<input v-model.trim="search" maxlength="160" @keydown.enter.prevent="findAssets" /></label>
         <button class="button secondary" type="button" :disabled="busy || !selectedGroup || !search" @click="findAssets"><Search :size="17" /> Buscar bens</button>
         <p v-if="searched && !candidates.length">Nenhum bem compatível nesta busca.</p>
@@ -379,7 +434,10 @@ onMounted(() => run(refresh))
     </div>
 
     <section class="panel stack">
-      <h2>Histórico de estoque</h2>
+      <div class="heading-actions">
+        <h2>Histórico de estoque</h2>
+        <a class="button secondary" href="/api/estoque/historico.xlsx"><Download :size="17" aria-hidden="true" /> Exportar histórico em Excel</a>
+      </div>
       <p v-if="!history.eventos.length">Nenhuma operação registrada.</p>
       <ul v-else class="stock-list">
         <li v-for="{ event: item, details } in historyRows" :key="item.id">
@@ -436,6 +494,9 @@ onMounted(() => run(refresh))
 .stock-list { display: grid; list-style: none; padding: 0; margin: 0; }
 .stock-list li { justify-content: space-between; padding: .75rem 0; border-bottom: 1px solid var(--border); }
 .stock-list li > div { min-width: 0; flex: 1 1 12rem; }
+.stock-import { padding: 12px; border: 1px solid var(--border); border-radius: var(--small-radius); }
+.stock-import summary svg { display: inline-block; vertical-align: middle; }
+.stock-import > div { margin-top: 12px; }
 .stock-history-details { margin-top: .5rem; }
 .stock-history-details table { min-width: 20rem; }
 .stock-history-details :is(th, td) { vertical-align: top; overflow-wrap: anywhere; }

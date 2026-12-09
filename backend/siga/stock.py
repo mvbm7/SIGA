@@ -4,16 +4,19 @@ from typing import Annotated, Literal
 from unicodedata import normalize
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from openpyxl import Workbook
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, AfterValidator
 from sqlalchemy import func, select, text
+from starlette.concurrency import run_in_threadpool
 
 from .auth import CurrentUser, DB, require_origin
 from .excel import XLSX_TYPE, styled_sheet
 from .inbox import notify
 from .models import Asset, User
 from .schemas import ReferenceID, ShortText, reject_nul
+from .spreadsheet_upload import receive_spreadsheet
+from .stock_spreadsheets import history_export, stock_preview
 from .stock_models import ApprovedReservation, StockEvent, StockGroup, StockItem, StockRecord, Warehouse
 
 router = APIRouter(prefix="/estoque", tags=["Estoque Patrimonial"])
@@ -432,3 +435,17 @@ def report(db: DB, user: CurrentUser):
     workbook.save(stream)
     return Response(stream.getvalue(), media_type=XLSX_TYPE,
                     headers={"Content-Disposition": 'attachment; filename="estoque-patrimonial.xlsx"'})
+
+
+
+@router.post("/importacao/previa", dependencies=[Origin])
+async def preview_entries(request: Request, db: DB, user: CurrentUser, grupo_id: ReferenceID,
+                          formato: Literal["xlsx", "csv"]):
+    await run_in_threadpool(active_group, db, grupo_id)
+    async with receive_spreadsheet(request) as (file, _):
+        return await run_in_threadpool(stock_preview, db, file, formato)
+
+
+@router.get("/historico.xlsx")
+def export_history(db: DB, user: CurrentUser):
+    return history_export(db)

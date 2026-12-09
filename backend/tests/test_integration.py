@@ -1451,3 +1451,68 @@ def test_estoque_lote_atomico_entre_perfis_e_relatorio(client, scenario):
         assert completed["autor_id"] == titular_id
         assert completed["depois"]["bens"] == dict.fromkeys(map(str, asset_ids))
         assert all(intern.get(f"/api/bens/{asset_id}").status_code == 200 for asset_id in asset_ids)
+
+
+def test_estoque_importa_planilha_com_previa_e_exporta_historico(client, scenario):
+    from io import BytesIO
+
+    from openpyxl import Workbook, load_workbook
+
+    passwords, template, *_ = scenario
+    path = "/api/estoque"
+    assert client.get(path + "/historico.xlsx").status_code == 401
+    assert login(client, "estagiario", passwords[1]).status_code == 200
+
+    def write(route, **fields):
+        response = client.post(path + route, json={"chave": str(uuid4()), **fields})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    deposit = write("/depositos", nome="Depósito QA de importação")["recurso_id"]
+    group = write("/grupos", nome="Grupo QA de importação", deposito_id=deposit)["recurso_id"]
+    response = client.post("/api/bens", json={**template, "numero_patrimonio": "000025182"})
+    assert response.status_code == 201, response.text
+    asset = response.json()["id"]
+    preview_url = path + "/importacao/previa"
+    params = {"grupo_id": group, "formato": "csv"}
+    invalid = client.post(preview_url, params=params,
+                          content=b"Numero patrimonial\n000025182\n000025182\nINEXISTENTE-QA\n")
+    assert invalid.status_code == 200, invalid.text
+    assert [row["linha"] for row in invalid.json()["erros"]] == [3, 4]
+    assert client.post(preview_url, params=params, headers={"Origin": "http://outro.local"},
+                       content=b"Numero patrimonial\n000025182").status_code == 403
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["SIGA · Estoque Patrimonial"])
+    sheet.append(["Patrimônio", "Bem"])
+    sheet.append(["000025182", "Equipamento fictício"])
+    file = BytesIO()
+    workbook.save(file)
+    preview = client.post(preview_url, params={**params, "formato": "xlsx"}, content=file.getvalue())
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["erros"] == []
+    assert [(row["id"], row["numero_patrimonio"]) for row in preview.json()["itens"]] == [(asset, "000025182")]
+    assert not any(row["bem_id"] == asset for row in client.get(path).json()["bens"])
+
+    entry = write("/registros", tipo="ENTRADA", grupo_id=group, bem_ids=[asset])
+    url = f"{path}/registros/{entry['registro_id']}/estado"
+    confirmation = client.put(url, json={"chave": str(uuid4()), "acao": "CONFIRMAR"})
+    assert confirmation.status_code == 200, confirmation.text
+    assert client.post(preview_url, params=params, content=b"Numero patrimonial\n000025182").json()["erros"]
+
+    exported = client.get(path + "/historico.xlsx")
+    assert exported.status_code == 200
+    assert "historico-estoque.xlsx" in exported.headers["content-disposition"]
+    workbook = load_workbook(BytesIO(exported.content))
+    try:
+        assert workbook.sheetnames == ["Histórico", "Antes e depois"]
+        events, details = workbook.worksheets
+        assert events.freeze_panes == "A3"
+        assert details.auto_filter.ref
+        key = confirmation.json()["id"]
+        assert any(row[0] == key and row[3] == "Confirmação" and row[4] == entry["registro_id"] for row in events.values)
+        assert any(row[:3] == (key, f"Bem #{asset}", "Sem vínculo com o estoque")
+                   and row[3] == f"Grupo #{group} · Disponível" for row in details.values)
+    finally:
+        workbook.close()
