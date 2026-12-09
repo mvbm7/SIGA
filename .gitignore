@@ -16,4 +16,11 @@ __pycache__/
 /04 - Design e Interface/
 /05 - Decisões e Histórico/
 /06 - Prompts do Codex/
-/docs/
+/docs/*
+
+# Modelo de implantação e artefatos locais
+!/docs/DOCKER.md
+!.env.production.example
+/backups/
+/release/
+*.dump

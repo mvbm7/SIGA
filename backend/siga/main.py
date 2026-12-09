@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -29,3 +31,15 @@ def health(db: DB):
     except SQLAlchemyError:
         return JSONResponse(status_code=503, content={"status": "banco indisponível"})
     return {"status": "ok", "versao": "0.1.0"}
+
+
+@app.get("/api/prontidao", include_in_schema=False)
+def readiness(db: DB):
+    try:
+        db.execute(text("SELECT id FROM usuario LIMIT 1"))
+        completed = db.scalar(text("SELECT id FROM implantacao_inicial WHERE id = 1"))
+        if os.getenv("SIGA_REQUIRE_INITIAL_SETUP") == "true" and completed is None:
+            return JSONResponse(status_code=503, content={"status": "titular inicial pendente"})
+    except SQLAlchemyError:
+        return JSONResponse(status_code=503, content={"status": "banco indisponível ou migração pendente"})
+    return {"status": "ok"}

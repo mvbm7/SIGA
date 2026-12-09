@@ -45,6 +45,13 @@ class Room(Base):
     nome: Mapped[str] = mapped_column(String(160))
 
 
+class InitialSetup(Base):
+    __tablename__ = "implantacao_inicial"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_implantacao_inicial_unica"),)
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    concluida_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class User(Base):
     __tablename__ = "usuario"
     __table_args__ = (CheckConstraint("perfil IN ('TITULAR', 'ESTAGIARIO')"),)

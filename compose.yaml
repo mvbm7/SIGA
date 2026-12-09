@@ -1,0 +1,118 @@
+name: siga-production
+
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-database-client: &database-client
+  SIGA_DB_HOST: db
+  SIGA_DB_PORT: "5432"
+  SIGA_DB_NAME: siga_producao
+  SIGA_DB_USER: siga_app
+  SIGA_DB_PASSWORD: ${SIGA_DB_PASSWORD:?defina a senha da aplicação no arquivo de produção}
+  SIGA_DEMO: "false"
+  SIGA_RUN_INTEGRATION: "0"
+  SIGA_ORIGIN: ${SIGA_ORIGIN:-http://127.0.0.1:8080}
+
+x-backend: &backend
+  image: siga-backend:${SIGA_IMAGE_TAG:-0.1.0}
+  init: true
+  security_opt: [no-new-privileges:true]
+  logging: *logs
+
+services:
+  db:
+    image: postgres:16.16-bookworm
+    restart: unless-stopped
+    stop_grace_period: 1m
+    environment:
+      POSTGRES_DB: siga_producao
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${SIGA_POSTGRES_PASSWORD:?defina a senha administrativa do PostgreSQL}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      SIGA_DB_PASSWORD: ${SIGA_DB_PASSWORD:?defina a senha da aplicação no arquivo de produção}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    configs:
+      - source: postgres_init
+        target: /docker-entrypoint-initdb.d/10-siga.sh
+    networks: [database]
+    logging: *logs
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$SIGA_DB_PASSWORD\" psql -h 127.0.0.1 -U siga_app -d siga_producao -Atqc 'SELECT 1' | grep -qx 1"]
+      start_period: 30s
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    environment: *database-client
+    networks: [database]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    restart: unless-stopped
+    stop_grace_period: 35s
+    environment:
+      <<: *database-client
+      SIGA_REQUIRE_INITIAL_SETUP: "true"
+      SIGA_TOTP_KEY: ${SIGA_TOTP_KEY:-}
+      SIGA_OLLAMA_URL: ${SIGA_OLLAMA_URL:-}
+      SIGA_OLLAMA_MODELO: ${SIGA_OLLAMA_MODELO:-llama3.2:latest}
+      SIGA_OLLAMA_TOKEN: ${SIGA_OLLAMA_TOKEN:-}
+      SIGEP_AI_PROVIDER: ${SIGEP_AI_PROVIDER:-ollama}
+      SIGEP_AI_ENABLED: ${SIGEP_AI_ENABLED:-true}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.8-flash}
+      SIGEP_AI_BILLING_DISABLED: ${SIGEP_AI_BILLING_DISABLED:-false}
+      SIGA_CONQUISTAS_MODO: ${SIGA_CONQUISTAS_MODO:-}
+      SIGA_CONQUISTAS_INICIO: ${SIGA_CONQUISTAS_INICIO:-}
+    networks: [application, database]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/prontidao', timeout=3).close()"]
+      start_period: 20s
+      interval: 15s
+      timeout: 5s
+      retries: 6
+
+  web:
+    image: siga-frontend:${SIGA_IMAGE_TAG:-0.1.0}
+    restart: unless-stopped
+    stop_signal: SIGQUIT
+    stop_grace_period: 30s
+    ports:
+      - "${SIGA_BIND_HOST:-127.0.0.1}:${SIGA_WEB_PORT:-8080}:8080"
+    security_opt: [no-new-privileges:true]
+    networks: [application]
+    logging: *logs
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/prontidao"]
+      start_period: 20s
+      interval: 15s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  postgres_data:
+
+networks:
+  application:
+  database:
+    internal: true
+
+configs:
+  postgres_init:
+    file: ./deploy/postgres-init.sh
