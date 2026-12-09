@@ -114,7 +114,7 @@ watch(() => props.conversation, () => { confirmation.value = undefined; void loa
       <p v-if="row.anterior.grupo">Grupo {{ row.anterior.grupo.nome }}</p>
       <fieldset v-if="row.anterior.bens && selection[row.id]" class="stack">
         <legend>Bens envolvidos</legend>
-        <label v-for="(item, key) in row.anterior.bens" :key="key" class="audit-checkbox">
+        <label v-for="(item, key) in row.anterior.bens" :key="key">
           <input v-model="selection[row.id]" type="checkbox" :value="Number(key)" :disabled="row.estado !== 'PENDENTE'">
           {{ item.patrimonio }} · {{ item.nome }}
         </label>

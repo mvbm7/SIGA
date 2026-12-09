@@ -111,9 +111,9 @@ const points = computed(() => Object.entries(store.profile?.contribuicoes ?? {})
   <section v-if="store.active && store.profile" class="panel stack performance-panel" aria-labelledby="performance-heading">
     <h2 id="performance-heading" ref="heading" tabindex="-1">Meu desempenho</h2>
     <form class="stack" @submit.prevent="save">
-      <label class="audit-checkbox"><input v-model="prefs.participar" type="checkbox"> Participar do programa Conquistas</label>
-      <label class="audit-checkbox"><input v-model="prefs.ranking" type="checkbox" :disabled="!prefs.participar"> Mostrar meu nome no ranking</label>
-      <label class="audit-checkbox"><input v-model="prefs.avisos" type="checkbox"> Receber avisos de conquistas e desafios</label>
+      <label><input v-model="prefs.participar" type="checkbox"> Participar do programa Conquistas</label>
+      <label><input v-model="prefs.ranking" type="checkbox" :disabled="!prefs.participar"> Mostrar meu nome no ranking</label>
+      <label><input v-model="prefs.avisos" type="checkbox"> Receber avisos de conquistas e desafios</label>
       <div><button type="submit" class="button secondary" :disabled="busy">Salvar preferências</button></div>
     </form>
     <p v-if="error" role="alert" class="error">{{ error }}</p>

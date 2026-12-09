@@ -157,7 +157,7 @@ watch(() => route.query.sessao, value => {
       </div>
       <button class="button secondary" :disabled="busy">Buscar</button>
       <div v-if="assets.length" class="audit-asset-list">
-        <label v-for="asset in assets" :key="asset.id" class="audit-checkbox">
+        <label v-for="asset in assets" :key="asset.id">
           <input type="checkbox" :checked="selected.some(item => item.id === asset.id)" @change="toggle(asset)">
           <span>{{ asset.numero_patrimonio }} · {{ asset.nome }}</span>
         </label>
@@ -192,7 +192,7 @@ watch(() => route.query.sessao, value => {
         <button class="button primary" :disabled="busy">Salvar conferência</button>
       </form>
       <form v-if="current.status === 'ABERTA' && current.titular_id === user.user?.id" class="stack" @submit.prevent="run(close)">
-        <label v-if="pending" class="audit-checkbox"><input type="checkbox" v-model="incomplete"> Marcar a sessão e os bens pendentes como Incompleto</label>
+        <label v-if="pending"><input type="checkbox" v-model="incomplete"> Marcar a sessão e os bens pendentes como Incompleto</label>
         <button class="button secondary" :disabled="busy || Boolean(pending && !incomplete)">Encerrar sessão</button>
       </form>
       <section v-if="current.status !== 'ABERTA' && current.titular_id === user.user?.id" class="stack">

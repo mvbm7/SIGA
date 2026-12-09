@@ -119,7 +119,7 @@ onMounted(() => run(load))
       <label>Objetivo<input v-model.number="form.objetivo" type="number" min="1" max="100000" required></label>
       <label>Mínimo individual<input v-model.number="form.minimo" type="number" min="1" :max="form.objetivo" required></label>
       <label>Recompensa em XP<input v-model.number="form.recompensa" type="number" min="0" required></label>
-      <label class="audit-checkbox"><input v-model="form.coletivo" type="checkbox"> Meta coletiva</label>
+      <label><input v-model="form.coletivo" type="checkbox"> Meta coletiva</label>
       <label>Início (horário local)<input v-model="form.inicio" type="datetime-local" required></label>
       <label>Fim (horário local)<input v-model="form.fim" type="datetime-local" required></label>
     </div>
@@ -127,7 +127,7 @@ onMounted(() => run(load))
       <p>Sem seleção, a meta aceita todos os estagiários participantes.</p>
       <label>Pesquisar participantes<input v-model="participantSearch" maxlength="80"></label>
       <div><button type="button" class="button secondary" :disabled="busy" @click="run(searchParticipants)">Buscar participantes</button></div>
-      <label v-for="candidate in participants" :key="candidate.id" class="audit-checkbox">
+      <label v-for="candidate in participants" :key="candidate.id">
         <input v-model="form.participantes" type="checkbox" :value="candidate.id"> {{ candidate.nome }}
       </label>
       <p>{{ form.participantes.length }} selecionados</p>

@@ -50,20 +50,20 @@ async function reload() {
       <label>Ordem em Atividades<select v-model="draft.ordem"><option value="recentes">Mais recentes</option><option value="antigas">Mais antigas</option></select></label>
     </div>
     <div class="preference-options">
-      <label class="audit-checkbox"><input v-model="draft.reduzir_movimento" type="checkbox"> Reduzir animações</label>
-      <label class="audit-checkbox"><input v-model="draft.menu_recolhido" type="checkbox"> Iniciar com menu lateral recolhido</label>
-      <label class="audit-checkbox"><input v-model="draft.legenda" type="checkbox"> Mostrar legendas dos gráficos</label>
+      <label><input v-model="draft.reduzir_movimento" type="checkbox"> Reduzir animações</label>
+      <label><input v-model="draft.menu_recolhido" type="checkbox"> Iniciar com menu lateral recolhido</label>
+      <label><input v-model="draft.legenda" type="checkbox"> Mostrar legendas dos gráficos</label>
     </div>
     <fieldset class="preference-group"><legend>Módulos favoritos</legend>
       <div class="preference-options">
-        <label v-for="[path, label] in modules" :key="path" class="audit-checkbox"><input v-model="draft.favoritos" type="checkbox" :value="path"> {{ label }}</label>
+        <label v-for="[path, label] in modules" :key="path"><input v-model="draft.favoritos" type="checkbox" :value="path"> {{ label }}</label>
       </div>
     </fieldset>
     <fieldset class="preference-group"><legend>Colunas da tabela de atividades</legend>
       <p class="muted">Selecione as colunas visíveis e use as setas para mudar a ordem.</p>
       <ul class="preference-columns">
         <li v-for="(key, index) in columnOrder" :key="key">
-          <label class="audit-checkbox">
+          <label>
             <input v-model="draft.colunas" type="checkbox" :value="key" :disabled="draft.colunas.length === 1 && index === 0">
             {{ activityColumns[key] }}
           </label>
@@ -82,13 +82,13 @@ async function reload() {
     </fieldset>
     <fieldset class="preference-group"><legend>Gráficos favoritos do perfil</legend>
       <div class="preference-options">
-        <label v-for="(label, key) in profileCharts" :key="key" class="audit-checkbox">
+        <label v-for="(label, key) in profileCharts" :key="key">
           <input v-model="draft.graficos" type="checkbox" :value="key"> {{ label }}
         </label>
       </div>
     </fieldset>
     <fieldset class="preference-group"><legend>Notificações</legend>
-      <label class="audit-checkbox"><input v-model="draft.avisos_estoque" type="checkbox"> Receber avisos informativos de estoque</label>
+      <label><input v-model="draft.avisos_estoque" type="checkbox"> Receber avisos informativos de estoque</label>
       <p class="muted">Alertas de segurança e pendências operacionais permanecem disponíveis.</p>
     </fieldset>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -126,43 +126,11 @@ async function reload() {
 .column-controls { display: flex; gap: 8px; }
 .column-controls .button { inline-size: 44px; min-block-size: 44px; padding: 0; }
 @media (forced-colors: none) {
-  .audit-checkbox {
-    padding: 6px 10px;
-    border-radius: var(--small-radius);
-  }
-  .preference-options .audit-checkbox {
+  .preference-options label:has(> input[type="checkbox"]) {
     border: 1px solid var(--border);
-    background: var(--panel);
   }
-  .audit-checkbox:has(input:checked) { background: var(--subtle); }
-  .preference-options .audit-checkbox:has(input:checked) {
+  .preference-options label:has(> input:checked) {
     border-color: color-mix(in srgb, var(--brand) 48%, var(--border));
-  }
-  .audit-checkbox input {
-    appearance: none;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    block-size: 20px;
-    border-radius: 6px;
-    cursor: inherit;
-  }
-  .audit-checkbox input:checked {
-    background: var(--brand);
-    border-color: var(--brand);
-  }
-  .audit-checkbox input:checked::after {
-    content: '';
-    inline-size: 5px;
-    block-size: 10px;
-    border: solid var(--on-brand);
-    border-width: 0 2px 2px 0;
-    transform: translateY(-1px) rotate(45deg);
-  }
-  .audit-checkbox:has(input:disabled) { cursor: default; }
-  .audit-checkbox input:disabled { opacity: .7; }
-  @media (hover: hover) {
-    .audit-checkbox:hover:has(input:enabled) { box-shadow: inset 0 0 0 1px var(--brand); }
   }
 }
 </style>

@@ -305,7 +305,7 @@ onMounted(() => {
       <button class="button primary" :disabled="busy || changing" @click="run(startAndReset)"><Plus :size="16" aria-hidden="true" /> Nova conversa</button>
       <form class="stack" @submit.prevent="run(() => list())">
         <label>Pesquisar conversas<input v-model.trim="search" maxlength="120" /></label>
-        <label class="audit-checkbox"><input v-model="archived" type="checkbox" @change="run(() => list())" /> Arquivadas</label>
+        <label><input v-model="archived" type="checkbox" @change="run(() => list())" /> Arquivadas</label>
         <button class="button secondary">Pesquisar</button>
       </form>
       <p v-if="listing" class="muted" role="status">Carregando conversas…</p>
