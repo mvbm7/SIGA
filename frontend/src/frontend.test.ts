@@ -22,6 +22,7 @@ import ChartPanel from './components/ChartPanel.vue'
 import ExperienceHeader from './components/ExperienceHeader.vue'
 import { useConquests } from './stores/conquests'
 import { api, ApiError } from './services/api'
+import type { Point } from './types'
 
 const references = {
   categoria_id: [], predio_id: [], setor_id: [{ id: 4, nome: 'Laboratório' }],
@@ -327,7 +328,8 @@ it('alterna a série mensal e oferece exportações na tela de relatórios', asy
   expect(wrapper.get('h1').text()).toBe('Relatórios e indicadores')
   expect(wrapper.find('a[href*="/patrimonio/pdf"]').exists()).toBe(true)
   const conservation = wrapper.findAllComponents(ChartPanel).find(chart => chart.props('title') === 'Estado de conservação')
-  expect(conservation?.props('points').map(point => point.cor)).toEqual([
+  const conservationPoints = conservation?.props('points') as Point[] | undefined
+  expect(conservationPoints?.map(point => point.cor)).toEqual([
     'conservacao-bom', 'conservacao-regular', 'conservacao-ruim', 'conservacao-ausente',
   ])
   const activity = wrapper.findAllComponents(ChartPanel).find(chart => String(chart.props('title')).startsWith('Atividade'))
