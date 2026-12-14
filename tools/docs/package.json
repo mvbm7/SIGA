@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "mermaid": "11.12.3",
+    "mermaid": "11.16.1",
     "playwright": "1.57.0"
+  },
+  "overrides": {
+    "katex": "0.18.2"
   }
 }
