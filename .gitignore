@@ -1,12 +1,13 @@
 .env
 .env.*
-!.env.example
+.env.example
 .venv/
 node_modules/
 dist/
 __pycache__/
 .pytest_cache/
 *.pyc
+
 # Vault local do Obsidian
 /.obsidian/
 /00 - Gestão do Projeto/
