@@ -13,20 +13,6 @@ Com Python, Node.js, npm e PostgreSQL disponíveis, execute:
 
 O script solicita as senhas das contas fictícias e inicia a interface em http://127.0.0.1:5173/.
 
-## Análise inteligente com Ollama
-
-Com o serviço Ollama ativo e `llama3.2:latest` instalado, inicie uma nova demonstração:
-
-```bash
-SIGA_OLLAMA_URL=http://127.0.0.1:11434 \
-SIGA_OLLAMA_MODELO=llama3.2:latest \
-./scripts/siga isolado
-```
-
-Abra **Análise inteligente** após entrar. O SIGA calcula os indicadores e o modelo seleciona destaques entre os resultados. A pergunta e os rótulos internos permanecem no SIGA.
-
-Para outra instalação, configure `SIGA_OLLAMA_URL` e `SIGA_OLLAMA_MODELO` no ambiente do backend. O acesso remoto usa HTTPS. Caso o proxy exija autenticação Bearer, defina `SIGA_OLLAMA_TOKEN` no ambiente local. Com o Ollama indisponível, os indicadores calculados continuam disponíveis.
-
 ## Login por e-mail
 
 Na demonstração, use `titular.demo@siga.example` ou `estagiario.demo@siga.example` e a senha escolhida ao iniciar. Em um banco de demonstração já existente, execute a migração e rode novamente `./scripts/siga demo` para vincular os endereços fictícios às contas de demonstração.
@@ -66,7 +52,9 @@ Proteja a chave e preserve uma cópia segura separada do backup do banco. As ré
 
 Atualize as dependências com `./scripts/siga preparar`, aplique a migração aditiva `0015` com `./scripts/siga migrar` e reinicie a API. A aba **Análise inteligente** inclui conversas privadas, consultas e processamento local de anexos.
 
-Para homologar o Gemini gratuito, configure no ambiente do backend `SIGEP_AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.8-flash` e `GEMINI_API_KEY`. Use um projeto Google sem faturamento habilitado e confirme isso com `SIGEP_AI_BILLING_DISABLED=true` antes de executar `./scripts/siga testar-gemini --operador email-da-conta-local`. O teste envia somente uma entrada fictícia fixa. O chatbot mantém os dados institucionais no SIGA. O Ollama permanece selecionável pela configuração documentada acima. A busca de anexos usa PostgreSQL textual e funciona sem pgvector.
+Para usar apenas o processamento do próprio SIGA, defina `SIGEP_AI_PROVIDER=local` no `.env` do desenvolvimento ou no `.env.production` do Docker. Os indicadores e as consultas locais não exigem uma API de IA.
+
+Para homologar o Gemini gratuito, configure no ambiente do backend `SIGEP_AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.8-flash` e `GEMINI_API_KEY`. Use um projeto Google sem faturamento habilitado e confirme isso com `SIGEP_AI_BILLING_DISABLED=true` antes de executar `./scripts/siga testar-gemini --operador email-da-conta-local`. O teste envia somente uma entrada fictícia fixa. O chatbot mantém os dados institucionais no SIGA. A busca de anexos usa PostgreSQL textual e funciona sem pgvector.
 
 ## Implantação com Docker
 
