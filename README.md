@@ -74,3 +74,31 @@ A implantação usa contêineres Linux com Vue/Nginx, FastAPI e PostgreSQL 16.
 Copie `.env.production.example` para `.env.production`, preencha as senhas com valores próprios e siga o
 [guia de implantação Docker](docs/DOCKER.md) para criar o titular inicial, iniciar os serviços,
 transferir imagens offline ou restaurar backups.
+
+## Portal de documentação
+
+Os manuais de uso, desenvolvimento e implantação estão reunidos no portal
+MkDocs Material. Execute os comandos a partir da raiz do repositório.
+
+```bash
+./scripts/docs preparar
+./scripts/docs validar
+./scripts/docs servir
+```
+
+Abra `http://127.0.0.1:8000/`. Depois de editar os arquivos Markdown autorizados
+em `docs/`, reinicie a visualização para reconstruir as fontes e os diagramas.
+O build usa Python 3.12, venv, Node.js 24, npm e Chromium. Para usar um Chromium
+local, defina `DOCS_CHROMIUM` com o caminho do executável antes de rodar os scripts.
+
+```bash
+./scripts/docs gerar      # portal estático em site/
+./scripts/docs exportar   # PDF e DOCX em release/documentacao/
+```
+
+A exportação requer Pandoc, XeLaTeX, fonte DejaVu Sans e pacotes LaTeX para
+português. O navegador usa apenas recursos locais durante a leitura do portal.
+A preparação inicial pode precisar baixar dependências aprovadas.
+O portal completo deve permanecer restrito ao TI autorizado. Para disponibilizar
+na intranet, siga as instruções de acesso no capítulo de segurança. O workflow
+do GitHub Actions executa validações e dispensa configuração de publicação.

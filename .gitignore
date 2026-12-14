@@ -24,3 +24,13 @@ __pycache__/
 /backups/
 /release/
 *.dump
+
+# Portal MkDocs e ferramentas locais
+!/docs/index.md
+!/docs/[0-9][0-9]-*.md
+!/docs/diagramas/
+/docs/diagramas/*
+!/docs/diagramas/index.md
+/.venv-docs/
+/.docs-work/
+/site/

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+umask 077
+python=.venv-docs/bin/python
+backend_python=${DOCS_BACKEND_PYTHON:-.venv/bin/python}
+work=.docs-work
+source_dir=$work/fontes
+export PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH:-"$PWD/$work/browsers"}
+
+case "${1:-}" in
+  preparar)
+    python3 -m venv .venv-docs
+    "$python" -m pip install -r requirements-docs.txt
+    if [[ ! -x "$backend_python" ]]; then
+      python3 -m venv "$work/backend"
+      backend_python="$work/backend/bin/python"
+    fi
+    if ! "$backend_python" -c 'import fastapi, sqlalchemy, openpyxl, google.genai' 2>/dev/null; then
+      if [[ "$backend_python" == .venv/bin/python && -z "${DOCS_BACKEND_PYTHON:-}" ]]; then
+        python3 -m venv "$work/backend"
+        backend_python="$work/backend/bin/python"
+      fi
+      "$backend_python" -m pip install -r backend/requirements.txt
+    elif [[ "$backend_python" == "$work/backend/bin/python" ]]; then
+      "$backend_python" -m pip install -r backend/requirements.txt
+    fi
+    npm --prefix tools/docs ci --no-audit --no-fund
+    if [[ -z "${DOCS_CHROMIUM:-}" ]]; then
+      tools/docs/node_modules/.bin/playwright install --only-shell chromium
+    fi
+    exit
+    ;;
+  servir|gerar|validar|exportar) ;;
+  *) echo 'Uso: ./scripts/docs {preparar|servir|gerar|validar|exportar}' >&2; exit 2 ;;
+esac
+
+if [[ "$backend_python" == .venv/bin/python && -x "$work/backend/bin/python" ]]; then
+  backend_python=$work/backend/bin/python
+fi
+if [[ ! -x "$python" || ! -x "$backend_python" || ! -d tools/docs/node_modules ]]; then
+  echo 'Execute ./scripts/docs preparar antes de gerar a documentação.' >&2
+  exit 1
+fi
+
+"$python" tools/docs/portal.py preparar
+PYTHONPATH=backend "$backend_python" tools/docs/referencia.py "$source_dir/assets"
+PYTHONPATH=backend PYTHON_DOTENV_DISABLED=1 "$backend_python" -m alembic -c backend/alembic.ini upgrade head --sql > "$source_dir/assets/schema.sql"
+node tools/docs/mermaid.mjs "$source_dir"
+rm "$source_dir/diagramas.json"
+case "$1" in
+  servir) exec "$python" -m mkdocs serve --dev-addr 127.0.0.1:8000 ;;
+  gerar|validar)
+    "$python" -m mkdocs build --strict
+    "$python" tools/docs/portal.py validar
+    if [[ "$1" == validar ]]; then
+      node tools/docs/validar-navegador.mjs
+    fi
+    ;;
+  exportar)
+    command -v pandoc >/dev/null
+    command -v xelatex >/dev/null
+    "$python" tools/docs/portal.py exportar
+    ;;
+esac
