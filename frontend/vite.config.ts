@@ -4,6 +4,9 @@ import tailwind from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [vue(), tailwind()],
+  optimizeDeps: {
+    include: ['echarts/core', 'echarts/charts', 'echarts/components', 'echarts/renderers'],
+  },
   server: {
     host: '127.0.0.1',
     strictPort: true,
