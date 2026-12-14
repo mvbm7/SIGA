@@ -32,8 +32,11 @@ case "${1:-}" in
     fi
     exit
     ;;
-  servir|gerar|validar|exportar) ;;
-  *) echo 'Uso: ./scripts/docs {preparar|servir|gerar|validar|exportar}' >&2; exit 2 ;;
+  servir)
+    port=${2:-8001}
+    ;;
+  gerar|validar|exportar) ;;
+  *) echo 'Uso: ./scripts/docs preparar|servir [porta]|gerar|validar|exportar' >&2; exit 2 ;;
 esac
 
 if [[ "$backend_python" == .venv/bin/python && -x "$work/backend/bin/python" ]]; then
@@ -44,13 +47,38 @@ if [[ ! -x "$python" || ! -x "$backend_python" || ! -d tools/docs/node_modules ]
   exit 1
 fi
 
+if [[ "$1" == servir ]]; then
+  "$python" - "$port" <<'PY'
+import errno
+import socket
+import sys
+
+try:
+    port = int(sys.argv[1])
+    if not 1 <= port <= 65535:
+        raise ValueError
+except ValueError:
+    sys.exit("Informe uma porta entre 1 e 65535.")
+
+try:
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", port))
+except OSError as error:
+    if error.errno == errno.EADDRINUSE:
+        other = 8002 if port != 8002 else 8001
+        sys.exit(f"Porta {port} ocupada. Escolha outra com ./scripts/docs servir {other}.")
+    sys.exit(f"Não foi possível abrir a porta {port}: {error.strerror}.")
+PY
+fi
+
 "$python" tools/docs/portal.py preparar
 PYTHONPATH=backend "$backend_python" tools/docs/referencia.py "$source_dir/assets"
 PYTHONPATH=backend PYTHON_DOTENV_DISABLED=1 "$backend_python" -m alembic -c backend/alembic.ini upgrade head --sql > "$source_dir/assets/schema.sql"
 node tools/docs/mermaid.mjs "$source_dir"
 rm "$source_dir/diagramas.json"
 case "$1" in
-  servir) exec "$python" -m mkdocs serve --dev-addr 127.0.0.1:8000 ;;
+  servir) exec "$python" -m mkdocs serve --dev-addr "127.0.0.1:$port" ;;
   gerar|validar)
     "$python" -m mkdocs build --strict
     "$python" tools/docs/portal.py validar

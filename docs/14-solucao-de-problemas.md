@@ -11,6 +11,7 @@
 | Banco indisponível | Compose, healthcheck, credenciais efetivas, permissões do volume e espaço em disco |
 | Portal carrega sem pesquisa | Sirva por HTTP local, confira `site/search/search_index.json` e as regras do proxy |
 | Portal deixa de refletir edição | Execute novamente o comando de geração ou reinicie `./scripts/docs servir` |
+| Porta do portal ocupada | O portal usa a porta 8001 por padrão. Para trocar, use `./scripts/docs servir 8002` e acesse `http://127.0.0.1:8002/` |
 | PDF não foi criado | Verifique Pandoc, XeLaTeX, pacotes LaTeX e fonte DejaVu Sans |
 
 Ao escalar, informe data e horário, versão, tela, operação e mensagem relevante. Use exemplos fictícios ou remova dados pessoais, tokens e credenciais dos registros enviados.

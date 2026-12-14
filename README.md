@@ -74,7 +74,9 @@ MkDocs Material. Execute os comandos a partir da raiz do repositório.
 ./scripts/docs servir
 ```
 
-Abra `http://127.0.0.1:8000/`. Depois de editar os arquivos Markdown autorizados
+Abra `http://127.0.0.1:8001/`. Para escolher outra porta, execute
+`./scripts/docs servir 8002` e abra `http://127.0.0.1:8002/`.
+Depois de editar os arquivos Markdown autorizados
 em `docs/`, reinicie a visualização para reconstruir as fontes e os diagramas.
 O build usa Python 3.12, venv, Node.js 24, npm e Chromium. Para usar um Chromium
 local, defina `DOCS_CHROMIUM` com o caminho do executável antes de rodar os scripts.
