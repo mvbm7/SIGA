@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "mermaid": "11.12.3",
+    "mermaid": "12.4.1",
     "playwright": "1.57.0"
   }
 }
