@@ -26,6 +26,27 @@ const moduleTones: Record<string, string> = {
 function moduleTone(path: string) {
   return moduleTones[path.split('/')[1]] ?? 'blue'
 }
+interface NavigationItem {
+  path: string
+  label: string
+  icon: typeof LayoutDashboard
+  titular?: boolean
+}
+const navigation: { label?: string; entries: NavigationItem[] }[] = [
+  { entries: [{ path: '/', label: 'Visão geral', icon: LayoutDashboard }] },
+  { label: 'Operações', entries: [
+    { path: '/patrimonios', label: 'Patrimônios', icon: Archive },
+    { path: '/estoque', label: 'Estoque patrimonial', icon: Warehouse },
+    { path: '/planilhas', label: 'Planilhas', icon: FileSpreadsheet },
+    { path: '/historico', label: 'Histórico cadastral', icon: History },
+    { path: '/auditoria', label: 'Auditoria patrimonial', icon: ClipboardCheck, titular: true },
+  ] },
+  { label: 'Análise', entries: [
+    { path: '/relatorios', label: 'Relatórios e indicadores', icon: ChartNoAxesCombined },
+    { path: '/analise', label: 'Análise inteligente', icon: Sparkles },
+  ] },
+  { label: 'Administração', entries: [{ path: '/usuarios/novo', label: 'Cadastro de usuários', icon: UserPlus, titular: true }] },
+]
 const compact = ref(false)
 const preferences = useProfilePreferences()
 watch(() => session.user?.id, id => {
@@ -69,6 +90,13 @@ async function closeMenu(navigating = false) {
   if (navigating) content.value?.focus()
   else menuButton.value?.focus()
 }
+watch(() => route.path, async () => {
+  searchPanel.value?.close()
+  inboxPanel.value?.close()
+  experiencePanel.value?.close()
+  await closeMenu(true)
+  content.value?.focus({ preventScroll: true })
+})
 function trapMenu(event: KeyboardEvent) {
   if (!mobile.value) return
   const items = (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('.drawer-close, nav a[href], .sidebar-footer a[href], .sidebar-footer button:not([disabled])')
@@ -111,15 +139,20 @@ async function logout() {
         <button class="icon-button collapse" :aria-expanded="!compact" aria-controls="navegacao" :aria-label="compact ? 'Expandir menu' : 'Recolher menu'" @click="compact = !compact"><PanelLeftClose :size="18" /></button>
       </div>
       <nav id="navegacao" aria-label="Menu principal">
-        <RouterLink to="/" exact-active-class="active" title="Visão geral" @click="closeMenu(true)"><LayoutDashboard :size="19" /><span>Visão geral</span></RouterLink>
-        <RouterLink to="/patrimonios" exact-active-class="active" title="Patrimônios" :class="{ active: route.path.startsWith('/patrimonios/') }" @click="closeMenu(true)"><Archive :size="19" /><span>Patrimônios</span></RouterLink>
-        <RouterLink to="/planilhas" active-class="active" title="Planilhas" @click="closeMenu(true)"><FileSpreadsheet :size="19" /><span>Planilhas</span></RouterLink>
-        <RouterLink to="/historico" active-class="active" title="Histórico cadastral" @click="closeMenu(true)"><History :size="19" /><span>Histórico cadastral</span></RouterLink>
-        <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/auditoria" active-class="active" title="Auditoria patrimonial" @click="closeMenu(true)"><ClipboardCheck :size="19" /><span>Auditoria patrimonial</span></RouterLink>
-        <RouterLink to="/estoque" active-class="active" title="Estoque patrimonial" @click="closeMenu(true)"><Warehouse :size="19" /><span>Estoque patrimonial</span></RouterLink>
-        <RouterLink to="/relatorios" active-class="active" title="Relatórios e indicadores" @click="closeMenu(true)"><ChartNoAxesCombined :size="19" /><span>Relatórios e indicadores</span></RouterLink>
-        <RouterLink v-if="session.user.perfil === 'TITULAR'" to="/usuarios/novo" active-class="active" title="Cadastro de usuários" @click="closeMenu(true)"><UserPlus :size="19" /><span>Cadastro de usuários</span></RouterLink>
-        <RouterLink to="/analise" active-class="active" title="Análise inteligente" @click="closeMenu(true)"><Sparkles :size="19" /><span>Análise inteligente</span></RouterLink>
+        <template v-for="group in navigation" :key="group.label ?? 'inicio'">
+          <div v-if="group.entries.some(item => !item.titular || session.user?.perfil === 'TITULAR')" class="sidebar-group">
+            <p v-if="group.label" class="sidebar-group-label">{{ group.label }}</p>
+            <template v-for="item in group.entries" :key="item.path">
+              <RouterLink v-if="!item.titular || session.user.perfil === 'TITULAR'" :to="item.path"
+                exact-active-class="active"
+                :class="{ active: item.path === '/patrimonios' && route.path.startsWith('/patrimonios/') }"
+                :aria-current="route.path === item.path ? 'page' : item.path === '/patrimonios' && route.path.startsWith('/patrimonios/') ? 'location' : undefined"
+                :aria-label="item.label" :title="item.label" @click="closeMenu(true)">
+                <component :is="item.icon" :size="19" aria-hidden="true" /><span>{{ item.label }}</span>
+              </RouterLink>
+            </template>
+          </div>
+        </template>
       </nav>
       <div class="sidebar-footer">
         <button type="button" class="sidebar-account-link" :aria-label="signingOut ? 'Saindo…' : 'Sair'" title="Sair" :disabled="signingOut" @click="logout">

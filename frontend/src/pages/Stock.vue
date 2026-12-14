@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Download, FileSpreadsheet, Search } from '@lucide/vue'
+import { useRoute } from 'vue-router'
 import { api, query } from '../services/api'
 import { spreadsheetLimitBytes, spreadsheetLimitMB } from '../services/spreadsheets'
 
@@ -26,6 +27,7 @@ interface HistoryPage { eventos: EventRow[]; proximo: number | null }
 interface ImportPreview { itens: Asset[]; erros: { linha: number; mensagem: string }[] }
 interface Action { path: string; method: 'POST' | 'PUT'; body: Record<string, unknown>; label: string; note?: boolean }
 
+const route = useRoute()
 const stock = ref<Stock>({ depositos: [], grupos: [], bens: [], registros: [] })
 const history = ref<HistoryPage>({ eventos: [], proximo: null })
 const error = ref('')
@@ -127,7 +129,13 @@ async function refresh() {
   const [overview, events] = await Promise.all([api<Stock>('/estoque'), api<HistoryPage>('/estoque/historico')])
   stock.value = overview
   history.value = events
-  loaded.value = true
+  if (!loaded.value) {
+    loaded.value = true
+    if (route.hash.startsWith('#estoque-')) {
+      await nextTick()
+      document.getElementById(route.hash.slice(1))?.scrollIntoView?.()
+    }
+  }
 }
 async function run(task: () => Promise<void>) {
   if (busy.value) return
@@ -269,7 +277,14 @@ onMounted(() => run(refresh))
   <button v-if="!loaded" class="button secondary" :disabled="busy" @click="run(refresh)">{{ busy ? 'Carregando estoque…' : 'Carregar estoque' }}</button>
 
   <template v-if="loaded">
-    <section class="panel stack mb-5">
+    <nav class="heading-actions stock-navigation" aria-label="Seções do estoque">
+      <a href="#estoque-disponibilidade">Disponibilidade</a>
+      <a href="#estoque-operacao">Registrar operação</a>
+      <a href="#estoque-pendencias">Operações e pendências</a>
+      <a href="#estoque-organizacao">Depósitos e grupos</a>
+      <a href="#estoque-historico">Histórico</a>
+    </nav>
+    <section id="estoque-disponibilidade" tabindex="-1" class="panel stack mb-5">
       <h2>Disponibilidade</h2>
       <div class="stock-summary">
         <p><strong>{{ stock.bens.length }}</strong> bens vinculados</p>
@@ -300,7 +315,7 @@ onMounted(() => run(refresh))
       <p v-else>Nenhum bem vinculado ao estoque.</p>
     </section>
 
-    <section class="panel stack mb-5">
+    <section id="estoque-operacao" tabindex="-1" class="panel stack mb-5">
       <h2>Registrar operação</h2>
       <form class="stack" @submit.prevent="saveRecord">
         <div class="form-grid">
@@ -356,7 +371,7 @@ onMounted(() => run(refresh))
       </form>
     </section>
 
-    <section class="panel stack mb-5">
+    <section id="estoque-pendencias" tabindex="-1" class="panel stack mb-5">
       <h2>Reservas, operações abertas e pendências</h2>
       <p v-if="!stock.registros.length">Nenhuma operação aberta.</p>
       <ul v-else class="stock-list">
@@ -385,7 +400,7 @@ onMounted(() => run(refresh))
       </ul>
     </section>
 
-    <div class="stock-config mb-5">
+    <div id="estoque-organizacao" tabindex="-1" class="stock-config mb-5">
       <section class="panel stack">
         <h2>Depósitos</h2>
         <ul class="stock-list">
@@ -433,7 +448,7 @@ onMounted(() => run(refresh))
       </section>
     </div>
 
-    <section class="panel stack">
+    <section id="estoque-historico" tabindex="-1" class="panel stack">
       <div class="heading-actions stock-history-heading">
         <h2>Histórico de estoque</h2>
         <a class="button secondary" href="/api/estoque/historico.xlsx"><Download :size="17" aria-hidden="true" /> Exportar histórico em Excel</a>
@@ -487,6 +502,17 @@ onMounted(() => run(refresh))
 </template>
 
 <style scoped>
+.stock-navigation { margin-bottom: var(--section-gap); }
+.stock-navigation a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--field-border);
+  border-radius: var(--small-radius);
+}
+.stock-navigation a:hover { background: var(--subtle); }
+[id^="estoque-"] { scroll-margin-top: 12px; }
 .stock-summary, .stock-actions, .stock-list li { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; }
 .stock-summary strong { display: block; font-size: 1.45rem; }
 .stock-summary p { min-width: 8rem; }

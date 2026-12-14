@@ -40,6 +40,15 @@ async function searchAssets() {
   if (router.resolve(location).fullPath === route.fullPath) await load(1, true)
   else await router.push(location)
 }
+const hasFilters = computed(() => Boolean(search.value || Object.values(filters.value).some(Boolean)
+  || order.value !== 'nome' || direction.value !== 'asc'))
+async function clearFilters() {
+  search.value = ''
+  filters.value = { categoria_id: '', setor_id: '', predio_id: '', estado_conservacao: '' }
+  order.value = 'nome'
+  direction.value = 'asc'
+  await searchAssets()
+}
 const page = ref(1)
 const sectors = ref<SectorSummary[]>([])
 const sectorGroups = computed(() => {
@@ -247,7 +256,10 @@ watch(() => route.fullPath, () => {
     </div>
     <div class="asset-filter-controls">
       <AssetFilters v-model="filters" :references="references" :hide-sector="inSector" class="asset-filters" />
-      <button class="button secondary" :disabled="loading"><Search :size="17" aria-hidden="true" /> Pesquisar</button>
+      <div class="heading-actions asset-filter-actions">
+        <button v-if="hasFilters" type="button" class="button secondary" :disabled="loading" @click="clearFilters">Limpar filtros</button>
+        <button class="button primary" :disabled="loading"><Search :size="17" aria-hidden="true" /> Pesquisar</button>
+      </div>
     </div>
   </form>
   <p v-if="removalNotice" class="notice" data-signal="success" role="status">{{ removalNotice }}</p>
@@ -330,7 +342,7 @@ watch(() => route.fullPath, () => {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   flex: 1 1 30rem;
 }
-.asset-filter-controls > .button { margin-inline-start: auto; }
+.asset-filter-actions { margin-inline-start: auto; }
 
 @media (max-width: 640px) {
   .asset-query-sort { grid-template-columns: repeat(2, minmax(0, 1fr)); }

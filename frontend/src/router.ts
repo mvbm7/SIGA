@@ -19,6 +19,15 @@ const Intelligence = () => import('./pages/Intelligence.vue')
 export function makeRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({
     history,
+    scrollBehavior(to, from, savedPosition) {
+      if (savedPosition) return savedPosition
+      if (to.hash) {
+        const target = document.getElementById(to.hash.slice(1))
+        if (target) return { el: target, top: 12 }
+      }
+      if (to.path !== from.path) return { top: 0 }
+      return false
+    },
     routes: [
       { path: '/entrar', name: 'login', component: Login, meta: { public: true } },
       { path: '/cadastro', name: 'account-access', component: AccountAccess, meta: { public: true } },

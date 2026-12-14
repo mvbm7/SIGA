@@ -37,6 +37,7 @@ const answer = (data: unknown, status = 200) => Promise.resolve(new Response(JSO
 beforeEach(() => {
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('scrollTo', vi.fn())
   localStorage.clear()
 })
 
@@ -685,6 +686,13 @@ it('conserva o recorte aplicado na paginação e nos links das fichas', async ()
   await flushPromises()
   expect(fetchMock.mock.lastCall?.[0]).toContain('ordem=numero_patrimonio')
   expect(fetchMock.mock.lastCall?.[0]).toContain('pagina=2')
+  const clear = wrapper.findAll('button').find(button => button.text() === 'Limpar filtros')
+  expect(clear).toBeDefined()
+  await clear!.trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.query).toEqual({})
+  expect(fetchMock.mock.lastCall?.[0]).toContain('pagina=1')
+  expect(fetchMock.mock.lastCall?.[0]).toContain('ordem=nome')
   wrapper.unmount()
 })
 
@@ -773,6 +781,9 @@ it('apresenta os estados do histórico de estoque em uma tabela legível', async
   const { global } = await setup('/estoque')
   const wrapper = mount(Stock, { global })
   await flushPromises()
+  const navigation = wrapper.get('nav[aria-label="Seções do estoque"]')
+  expect(navigation.get('a[href="#estoque-historico"]').text()).toBe('Histórico')
+  expect(wrapper.get('#estoque-historico').text()).toContain('Histórico de estoque')
   const labels = wrapper.get('[aria-label="Estados do evento 42"]').findAll('tbody tr').map(row =>
     row.findAll('th, td').map(cell => cell.text()))
   expect(labels).toContainEqual(['Situação', 'Pendente', 'Confirmado'])
