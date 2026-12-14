@@ -21,6 +21,7 @@ import Intelligence from './pages/Intelligence.vue'
 import ChartPanel from './components/ChartPanel.vue'
 import ExperienceHeader from './components/ExperienceHeader.vue'
 import { useConquests } from './stores/conquests'
+import { api, ApiError } from './services/api'
 
 const references = {
   categoria_id: [], predio_id: [], setor_id: [{ id: 4, nome: 'Laboratório' }],
@@ -50,6 +51,15 @@ async function setup(path = '/') {
 }
 
 describe('Interface SIGA', () => {
+  it('apresenta um erro legível quando o servidor responde com HTML em vez de JSON', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('<!doctype html><title>Proxy</title>', {
+      headers: { 'Content-Type': 'text/html' },
+    }))
+    await expect(api('/dashboard')).rejects.toEqual(
+      new ApiError(200, 'O serviço retornou uma resposta inválida. Tente novamente.'),
+    )
+  })
+
   it('protege rotas e envia as credenciais pelo serviço de login', async () => {
     fetchMock.mockResolvedValueOnce(await answer({ detail: 'Entre novamente.' }, 401))
     const { router, global } = await setup('/patrimonios')

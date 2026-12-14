@@ -54,7 +54,8 @@ watch(() => session.user?.id, id => {
   compact.value = false
   if (id) {
     preferences.owner = id
-    void preferences.load(id).catch(() => {})
+    // A tela de login carrega as preferências antes de escolher a página inicial.
+    if (!route.meta.public) void preferences.load(id).catch(() => {})
   }
 }, { immediate: true })
 watch(() => preferences.values.menu_recolhido, value => { compact.value = value })

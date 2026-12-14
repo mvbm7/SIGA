@@ -36,7 +36,12 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     throw new ApiError(response.status, message, data?.campos ?? [],
       data?.detail?.registro_id ?? undefined)
   }
-  return response.status === 204 ? undefined as T : response.json()
+  if (response.status === 204) return undefined as T
+  try {
+    return await response.json() as T
+  } catch {
+    throw new ApiError(response.status, 'O serviço retornou uma resposta inválida. Tente novamente.')
+  }
 }
 
 export function query(filters: Record<string, string | number | null>) {
